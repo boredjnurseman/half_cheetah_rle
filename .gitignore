@@ -151,6 +151,7 @@ activemq-data/
 .env
 .envrc
 .venv
+.DS_Store
 env/
 venv/
 ENV/
@@ -216,3 +217,13 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# RL artifacts & logs
+checkpoints/
+*.pt
+*.pth
+*.onnx
+
+# Rendered videos and outputs
+*.mp4
+*.gif
