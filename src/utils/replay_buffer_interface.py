@@ -4,16 +4,16 @@ class IReplayBuffer(ABC):
     """Interface for a replay buffer."""
     
     @abstractmethod
-    def store_transition(self, state, action, reward, next_state, is_terminal, time_step=None) -> int:
-        """Store agent experience capturing state, action, reward, next state, terminal."""
+    def add_sample(self, obs, action, reward, next_obs, terminated, time_step=None):
+        pass
     
     @abstractmethod
-    def sample_batch(self, batch_size):
-        """"Return a sample batch from the replay buffer."""
+    def select_batch(self, batch_size):
+        pass
 
 class IPriorityReplayBuffer(IReplayBuffer, ABC):
-    """Interface for a replay buffer with priority queue implementation."""
+    """Interface for a replay buffer with prioritized experience replay."""
     
     @abstractmethod
-    def store_transition(self, state, action, reward, next_state, is_terminal, error, time_step=None):
-        """Store agent experience by error such that high error elements are selected first from the buffer."""
+    def add_sample(self, obs, action, reward, next_obs, terminated, error, time_step=None):
+        pass
