@@ -75,8 +75,8 @@ class ReplayBuffer:
         rng: np.random.Generator | None = None,
         device: torch.device | str | None = None,
     ) -> None:
-        # Flatten the environment-space shapes into feature counts. For
-        # HalfCheetah-v5 these are 17 observation and 6 action features.
+        # Flatten the environment-space shapes into feature counts.
+        # For HalfCheetah-v5 these are 17 observation and 6 action features.
         self._obs_dim = int(np.prod(env.observation_space.shape))
         self._act_dim = int(np.prod(env.action_space.shape))
 
@@ -105,8 +105,8 @@ class ReplayBuffer:
 
         self._device = torch.device(device)
 
-        # `_pointer_top` is the next storage index to be written. Buffer size
-        # grows until capacity is reached and then remains fixed.
+        # `_pointer_top` is the next storage index to be written.
+        # `_buffer_size` grows until capacity is reached and then remains fixed.
         self._pointer_top = 0
         self._buffer_size = 0
 
@@ -213,7 +213,7 @@ class ReplayBuffer:
             A ``ReplaySample`` containing the transition batch, sampled buffer
             indices and unit importance-sampling weights. Returning this
             metadata keeps the training-loop interface compatible with a
-            future prioritized replay implementation.
+            future prioritised replay implementation.
 
         Raises:
             ValueError: If the buffer is empty or ``batch_size`` is not
@@ -245,7 +245,7 @@ class ReplayBuffer:
 
         # Keep transition data separate from sampling metadata. The SAC update
         # can work with a clear Batch object, while ReplaySample carries the
-        # extra information eventually required by prioritized replay.
+        # extra information eventually required by prioritised replay.
         batch = Batch(
             obs=tensor(self.observations),
             action=tensor(self.actions),

@@ -1,0 +1,6 @@
+env_id: "Pendulum-v1"
+seed: 500336
+env_kwargs: {}
+model:
+  hidden_dims: [256, 256]
+  activation: "relu"

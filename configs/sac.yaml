@@ -1,1 +1,6 @@
-# SAC-specific configuration.
+env_id: "HalfCheetah-v5"
+seed: 500336
+env_kwargs: ...
+model:
+  hidden_dims: [256, 256]
+  activation: "relu"
