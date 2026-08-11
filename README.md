@@ -18,8 +18,16 @@ uv run python --version
 For example:
 
 ```bash
-uv run python scripts/train.py
-uv run tensorboard --logdir logs/tensorboard
+# Run evaluation pipeline demo
+uv run python scripts/demo_random_agent.py
+
+# Evaluate policy & render rollout video
+uv run python scripts/evaluate.py --env HalfCheetah-v5 --episodes 10
+
+# Launch TensorBoard monitoring
+uv run tensorboard --logdir logs/pipeline_demo
+
+# Code formatting & linting
 uv run ruff check .
 ```
 

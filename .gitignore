@@ -227,3 +227,4 @@ checkpoints/
 # Rendered videos and outputs
 *.mp4
 *.gif
+logs/

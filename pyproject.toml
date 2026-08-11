@@ -25,3 +25,11 @@ dev = [
     "pytest-cov>=7.1.0",
     "ruff>=0.16.2",
 ]
+
+[tool.pyright]
+pythonPath = ".venv/bin/python"
+extraPaths = ["."]
+
+[tool.pyrefly]
+search-path = ["."]
+
