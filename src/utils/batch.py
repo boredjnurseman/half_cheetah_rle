@@ -16,4 +16,3 @@ class Batch(NamedTuple):
     reward: torch.Tensor
     next_obs: torch.Tensor
     terminated: torch.Tensor
-    time_step: torch.Tensor

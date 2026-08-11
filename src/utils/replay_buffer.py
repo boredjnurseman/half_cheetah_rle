@@ -2,8 +2,13 @@
 
 import numpy as np
 import torch
-from replay_buffer_base import ReplayBufferBase
-from replay_buffer_interface import IReplayBuffer
+
+from .batch import Batch
+from .replay_buffer_base import ReplayBufferBase
+from .replay_buffer_interface import IReplayBuffer
+from .replay_sample import ReplaySample
+
+__all__ = ["Batch", "ReplayBuffer", "ReplaySample"]
 
 
 class ReplayBuffer(ReplayBufferBase, IReplayBuffer):
@@ -15,7 +20,7 @@ class ReplayBuffer(ReplayBufferBase, IReplayBuffer):
         device: torch.device | str | None = None,
     ):
         super().__init__(env, capacity, rng, device)
-    
+
     def _batch_indices(self, batch_size):
         # Each index is sampled independently, so a transition can appear
         # more than once within the same batch.

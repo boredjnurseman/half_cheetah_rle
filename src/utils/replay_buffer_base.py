@@ -4,10 +4,10 @@ from abc import ABC, abstractmethod
 
 import numpy as np
 import torch
-from batch import Batch
 from numpy.typing import ArrayLike
-from replay_sample import ReplaySample
 
+from .batch import Batch
+from .replay_sample import ReplaySample
 from .seeding import DEFAULT_SEEDS
 
 
@@ -18,8 +18,8 @@ class ReplayBufferBase(ABC):
     Once capacity is reached, new transitions overwrite the oldest entries.
     Sampled transitions are converted to float32 tensors on the configured device.
 
-    Sampling can be uniform with replacement or prioritized without. 
-    When no random generator is provided, a generator seeded from 
+    Sampling can be uniform with replacement or prioritized without.
+    When no random generator is provided, a generator seeded from
     ``DEFAULT_SEEDS.replay`` is used.
 
     This implementation is based on the replay buffer from the original SAC
@@ -37,11 +37,11 @@ class ReplayBufferBase(ABC):
     Raises:
         ValueError: If ``capacity`` is not positive.
     """
-    
+
     @abstractmethod
     def _batch_indices(self, batch_size):
         pass
-    
+
     def __init__(
         self,
         env,
@@ -106,10 +106,6 @@ class ReplayBufferBase(ABC):
             (self._capacity, 1),
             dtype=np.uint8,
         )
-        self._time_steps = np.empty(
-            (self._capacity, 1),
-            dtype=np.int8,
-        )
 
     def _increment(self) -> None:
         """Advance the circular write pointer and populated buffer size."""
@@ -122,7 +118,7 @@ class ReplayBufferBase(ABC):
         # number of available transitions stays equal to capacity.
         if self._buffer_size < self._capacity:
             self._buffer_size += 1
- 
+
     def add_sample(
         self,
         obs: ArrayLike,
@@ -130,7 +126,6 @@ class ReplayBufferBase(ABC):
         reward: float,
         next_obs: ArrayLike,
         terminated: bool,
-        time_step: int=None
     ) -> None:
         """Store one transition, overwriting the oldest entry when full.
 
@@ -141,8 +136,7 @@ class ReplayBufferBase(ABC):
             next_obs: Observation reached after applying ``action``.
             terminated: Gymnasium termination flag. This must not include the
                 separate time-limit ``truncated`` flag.
-            time_step: Optional time step for the captured transition.
-            
+
         Raises:
             ValueError: If an observation or action has the wrong number of
                 flattened features.
@@ -180,7 +174,6 @@ class ReplayBufferBase(ABC):
         self.rewards[index] = reward
         self.next_observations[index] = next_obs_array
         self._terminals[index] = terminated
-        self._time_steps[index] = time_step
 
         self._increment()
 
@@ -228,7 +221,6 @@ class ReplayBufferBase(ABC):
             reward=tensor(self.rewards),
             next_obs=tensor(self.next_observations),
             terminated=tensor(self._terminals),
-            time_step=tensor(self._time_steps)
         )
 
         # Uniform replay gives every available transition the same sampling
