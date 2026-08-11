@@ -1,91 +1,155 @@
-from copy import deepcopy
-from pathlib import Path
+"""Stateful Soft Actor-Critic agent orchestration."""
 
-import torch
-import torch.optim as optim
+from copy import deepcopy
+from math import log
+from typing import NamedTuple
+
 import numpy as np
-import gymnasium as gym
-import yaml
+import torch
+from numpy.typing import ArrayLike
+from torch import optim
 
 from src.networks.common import QNetwork
-from src.networks.sac import ActorNetwork
-from src.envs.factory import make_env
-from src.utils.seeding import derive_component_seeds, seed_global_generators, DEFAULT_RUN_SEED
-
-# Smoke test env
-pendulum = make_env('Pendulum-v1', DEFAULT_RUN_SEED[0], g=9.81)
-
-# Actual env
-halfCheetah = make_env('HalfCheetah-v5', DEFAULT_RUN_SEED[0])
-
-
-# Instantiate the twin online critic networks
-q1 = QNetwork(pendulum.observation_space.shape[0], pendulum.action_space[])
-q2 = QNetwork()
-
-# Target critic networks are deep copies of the twin online critic networks
-target_q1 = deepcopy(q1)
-target_q2 = deepcopy(q2)
-
-# Initially freeze target critic network parameters
-target_q1.requires_grad_(False)
-target_q2.requires_grad_(False)
-
-def get_space_dim(space: gym.spaces.Space) -> int:
-    """Helper to cleanly parse vector dimensions from a Gymnasium space."""
-    if isinstance(space, gym.spaces.Box):
-        return int(np.prod(space.shape))
-    raise ValueError(f"Unsupported space type: {type(space)}")
+from src.networks.sac import (
+    ActorNetwork,
+    compute_actor_loss,
+    compute_critic_loss,
+    compute_td_target,
+    compute_temperature_loss,
+    sample_action,
+    soft_update,
+)
+from src.utils.batch import Batch
 
 
-def main():
-    # Load hyperparameter configuration
-    config_path = Path("configs/sac.yaml")
-    with open(config_path, "r") as f:
-        config = yaml.safe_load(f)
+class SACUpdateResult(NamedTuple):
+    """Scalar diagnostics returned after one gradient update."""
 
-    # Initialise environment dynamically
-    env = gym.make(config["env_id"])
-
-    # Derive dimensions directly from the environment spaces
-    obs_dim = get_space_dim(env.observation_space)
-    action_dim = get_space_dim(env.action_space)
-
-    # Instantiate Q-networks cleanly using config values + env dimensions
-    model_cfg = config["model"]
-
-    q1 = QNetwork(
-        obs_dim=obs_dim,
-        action_dim=action_dim,
-        hidden_dims=model_cfg["hidden_dims"],
-        activation=model_cfg["activation"],
-    )
-
-    q2 = QNetwork(
-        obs_dim=obs_dim,
-        action_dim=action_dim,
-        hidden_dims=model_cfg["hidden_dims"],
-        activation=model_cfg["activation"],
-    )
-
-    # Move to GPU/CPU based on config & availability
-    device = torch.device(
-        "cuda" if config.get("cuda") and torch.cuda.is_available() else "cpu"
-    )
-    q1.to(device)
-    q2.to(device)
-
-    # Setup optimiser
-    lr = config["optimiser"]["lr"]
-    q_optimiser = optim.Adam(
-        list(q1.parameters()) + list(q2.parameters()), lr=lr
-    )
-
-    print(
-        f"Initialised SAC Q-Networks for '{config['env_id']}' "
-        f"(obs_dim={obs_dim}, action_dim={action_dim}) on device '{device}'."
-    )
+    critic_loss: float
+    q1_loss: float
+    q2_loss: float
+    actor_loss: float
+    temperature_loss: float
+    alpha: float
 
 
-if __name__ == "__main__":
-    main()
+class SACAgent:
+    """Own SAC networks, optimisers, and update ordering."""
+
+    def __init__(
+        self,
+        obs_dim: int,
+        action_dim: int,
+        hidden_dims: list[int],
+        actor_lr: float = 3e-4,
+        critic_lr: float = 3e-4,
+        alpha_lr: float = 3e-4,
+        gamma: float = 0.99,
+        tau: float = 0.005,
+        initial_alpha: float = 0.2,
+        target_entropy: float | None = None,
+        device: torch.device | str = "cpu",
+        *,
+        activation: str = "relu",
+    ) -> None:
+        if initial_alpha <= 0.0:
+            raise ValueError("initial_alpha must be positive.")
+        if not 0.0 <= gamma <= 1.0:
+            raise ValueError("gamma must be between 0 and 1.")
+        if not 0.0 <= tau <= 1.0:
+            raise ValueError("tau must be between 0 and 1.")
+
+        self.device = torch.device(device)
+        self.gamma = gamma
+        self.tau = tau
+        self.target_entropy = (
+            -float(action_dim) if target_entropy is None else target_entropy
+        )
+
+        self.actor = ActorNetwork(
+            obs_dim, action_dim, hidden_dims, activation=activation
+        ).to(self.device)
+        self.q1 = QNetwork(obs_dim, action_dim, hidden_dims, activation).to(self.device)
+        self.q2 = QNetwork(obs_dim, action_dim, hidden_dims, activation).to(self.device)
+        self.target_q1 = deepcopy(self.q1).requires_grad_(False)
+        self.target_q2 = deepcopy(self.q2).requires_grad_(False)
+
+        self.actor_optimizer = optim.Adam(self.actor.parameters(), lr=actor_lr)
+        self.critic_optimizer = optim.Adam(
+            [*self.q1.parameters(), *self.q2.parameters()], lr=critic_lr
+        )
+        self.log_alpha = torch.tensor(
+            log(initial_alpha),
+            dtype=torch.float32,
+            device=self.device,
+            requires_grad=True,
+        )
+        self.temperature_optimizer = optim.Adam([self.log_alpha], lr=alpha_lr)
+
+    @property
+    def alpha(self) -> torch.Tensor:
+        """Return the positive entropy-temperature parameter."""
+        return self.log_alpha.exp()
+
+    def select_action(self, obs: ArrayLike, deterministic: bool = False) -> np.ndarray:
+        """Select one action for a flattened observation."""
+        obs_tensor = torch.as_tensor(
+            obs, dtype=torch.float32, device=self.device
+        ).reshape(1, -1)
+        with torch.no_grad():
+            action, _ = sample_action(
+                *self.actor(obs_tensor), deterministic=deterministic
+            )
+        return action.squeeze(0).cpu().numpy()
+
+    def update(self, batch: Batch) -> SACUpdateResult:
+        """Perform one critic, actor, temperature, and target-network update."""
+        batch = Batch(*(tensor.to(self.device) for tensor in batch))
+
+        td_target = compute_td_target(
+            self.actor,
+            self.target_q1,
+            self.target_q2,
+            batch,
+            self.gamma,
+            self.alpha.detach(),
+        )
+        critic_loss, q1_loss, q2_loss = compute_critic_loss(
+            self.q1, self.q2, batch, td_target
+        )
+
+        self.critic_optimizer.zero_grad(set_to_none=True)
+        critic_loss.backward()
+        self.critic_optimizer.step()
+
+        for parameter in (*self.q1.parameters(), *self.q2.parameters()):
+            parameter.requires_grad_(False)
+        try:
+            actor_loss, log_prob = compute_actor_loss(
+                self.actor, self.q1, self.q2, batch.obs, self.alpha
+            )
+            self.actor_optimizer.zero_grad(set_to_none=True)
+            actor_loss.backward()
+            self.actor_optimizer.step()
+        finally:
+            for parameter in (*self.q1.parameters(), *self.q2.parameters()):
+                parameter.requires_grad_(True)
+
+        temperature_loss = compute_temperature_loss(
+            self.log_alpha, log_prob, self.target_entropy
+        )
+        self.temperature_optimizer.zero_grad(set_to_none=True)
+        temperature_loss.backward()
+        self.temperature_optimizer.step()
+
+        soft_update(self.target_q1, self.q1, self.tau)
+        soft_update(self.target_q2, self.q2, self.tau)
+
+        return SACUpdateResult(
+            critic_loss=critic_loss.item(),
+            q1_loss=q1_loss.item(),
+            q2_loss=q2_loss.item(),
+            actor_loss=actor_loss.item(),
+            temperature_loss=temperature_loss.item(),
+            alpha=self.alpha.item(),
+        )
