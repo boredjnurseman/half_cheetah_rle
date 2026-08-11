@@ -1,5 +1,6 @@
 """Tests for shared reinforcement-learning utilities."""
 
+import csv
 from pathlib import Path
 
 import numpy as np
@@ -14,6 +15,7 @@ from src.utils.checkpoints import (
 )
 from src.utils.config import load_training_config
 from src.utils.evaluation import evaluate_policy
+from src.utils.metrics import MetricsWriter
 
 
 def test_scale_action_maps_normalised_endpoints_to_pendulum_bounds():
@@ -113,3 +115,25 @@ def test_best_checkpoint_replaces_only_on_strict_improvement():
     assert should_replace_best(-249.0, -250.0)
     assert not should_replace_best(-250.0, -250.0)
     assert not should_replace_best(-251.0, -250.0)
+
+
+def test_metrics_writer_emits_csv_rows_and_tensorboard_event(tmp_path):
+    """Each scalar must be available in portable and live-monitoring formats."""
+    csv_path = tmp_path / "metrics" / "training.csv"
+    tensorboard_dir = tmp_path / "tensorboard"
+
+    with MetricsWriter(csv_path, tensorboard_dir) as writer:
+        writer.log("update", 8, {"critic_loss": 1.25, "alpha": 0.2})
+
+    with csv_path.open(newline="") as file:
+        rows = list(csv.DictReader(file))
+    assert rows == [
+        {
+            "step": "8",
+            "category": "update",
+            "metric": "critic_loss",
+            "value": "1.25",
+        },
+        {"step": "8", "category": "update", "metric": "alpha", "value": "0.2"},
+    ]
+    assert any(tensorboard_dir.glob("events.out.tfevents.*"))
