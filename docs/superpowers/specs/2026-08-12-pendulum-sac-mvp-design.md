@@ -15,6 +15,8 @@ Two execution presets are required:
 
 Codex may run unit tests and the inexpensive smoke preset. Full training, five-episode performance evaluation, TensorBoard monitoring, and MP4 encoding are handed to the user with exact commands so long-running work does not consume usage credits.
 
+All new or modified code and documentation uses British English, including `normalised` in identifiers, docstrings, comments, CLI help, and metric labels. Every touched Python module, public class, and public function has a useful docstring, with concise comments for non-obvious reinforcement-learning and lifecycle logic.
+
 ## Architecture
 
 The existing three-script scaffold remains in place:
@@ -25,7 +27,7 @@ The existing three-script scaffold remains in place:
 
 Supporting responsibilities remain outside the scripts:
 
-- `src/utils/actions.py` converts between normalized policy actions and environment action bounds.
+- `src/utils/actions.py` converts between normalised policy actions and environment action bounds.
 - `src/utils/checkpoints.py` serializes and reconstructs the evaluation policy and its metadata.
 - `src/utils/metrics.py` owns CSV and TensorBoard metric writers.
 - An evaluation helper owns deterministic rollout aggregation so training and standalone evaluation use identical semantics.
@@ -34,28 +36,28 @@ No experiment-runner framework, callbacks system, prioritized replay, or trainin
 
 ## Action representation
 
-The SAC actor emits normalized actions in `[-1, 1]`. Pendulum expects actions in `[-2, 2]`, so normalized actions are scaled immediately before `env.step`:
+The SAC actor emits normalised actions in `[-1, 1]`. Pendulum expects actions in `[-2, 2]`, so normalised actions are scaled immediately before `env.step`:
 
 ```text
-normalized actor action [-1, 1]
+normalised actor action [-1, 1]
               ↓
 scale using environment low/high bounds
               ↓
 Pendulum environment action [-2, 2]
 ```
 
-Replay stores normalized actions. Consequently, both replayed critic actions and actions produced during SAC target and actor calculations share the same representation. HalfCheetah's `[-1, 1]` action bounds make the same conversion an identity operation.
+Replay stores normalised actions. Consequently, both replayed critic actions and actions produced during SAC target and actor calculations share the same representation. HalfCheetah's `[-1, 1]` action bounds make the same conversion an identity operation.
 
-Warm-up actions are sampled uniformly in normalized action space, scaled for the environment, and stored in normalized form. Evaluation and visualization apply the same scaling boundary.
+Warm-up actions are sampled uniformly in normalised action space, scaled for the environment, and stored in normalised form. Evaluation and visualization apply the same scaling boundary.
 
 ## Training data flow
 
 1. Load and validate the selected YAML configuration.
 2. Derive component seeds and seed global generators, the environment, and replay sampling.
 3. Construct `Pendulum-v1`, `SACAgent`, and uniform `ReplayBuffer` instances.
-4. Use normalized random actions during the configured warm-up period; use stochastic actor actions afterward.
-5. Scale the normalized action only for `env.step`.
-6. Store normalized action, reward, next observation, and Gymnasium `terminated` in replay. Do not combine `truncated` into the stored terminal flag.
+4. Use normalised random actions during the configured warm-up period; use stochastic actor actions afterward.
+5. Scale the normalised action only for `env.step`.
+6. Store normalised action, reward, next observation, and Gymnasium `terminated` in replay. Do not combine `truncated` into the stored terminal flag.
 7. Reset the environment when either `terminated` or `truncated` is true.
 8. Once replay contains at least one batch, call `agent.update(replay.select_batch(batch_size).batch)` at the configured update frequency.
 9. Record episode and update metrics to CSV and TensorBoard.
@@ -144,8 +146,8 @@ Configuration loading rejects missing required keys, non-positive counts or lear
 
 Automated tests cover:
 
-- normalized action scaling at lower bound, midpoint, and upper bound;
-- normalized actions being the values stored in replay while scaled actions reach the environment;
+- normalised action scaling at lower bound, midpoint, and upper bound;
+- normalised actions being the values stored in replay while scaled actions reach the environment;
 - checkpoint save/load producing identical deterministic actor output;
 - evaluation mean and standard-deviation aggregation;
 - best-checkpoint replacement only on strict improvement;
