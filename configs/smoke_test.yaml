@@ -2,14 +2,19 @@ env_id: "Pendulum-v1"
 seed: 500336
 env_kwargs: {}
 cuda: false
-model:
-  hidden_dims: [32, 32]
-  activation: "relu"
-optimiser:
-  actor_lr: 0.0003
-  critic_lr: 0.0003
-  alpha_lr: 0.0003
-sac:
-  gamma: 0.99
-  tau: 0.005
-  initial_alpha: 0.2
+model: {hidden_dims: [32, 32], activation: "relu"}
+optimiser: {actor_lr: 0.0003, critic_lr: 0.0003, alpha_lr: 0.0003}
+sac: {gamma: 0.99, tau: 0.005, initial_alpha: 0.2}
+training:
+  replay_capacity: 128
+  batch_size: 8
+  warmup_steps: 8
+  total_steps: 64
+  update_every: 1
+  log_interval: 8
+  evaluation_interval: 32
+  evaluation_episodes: 1
+artifacts:
+  checkpoint_path: "outputs/checkpoints/pendulum-smoke/best.pt"
+  csv_path: "outputs/metrics/pendulum-smoke/training.csv"
+  tensorboard_dir: "outputs/tensorboard/pendulum-smoke"
