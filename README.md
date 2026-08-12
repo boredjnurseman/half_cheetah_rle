@@ -63,6 +63,44 @@ checkpoint the same environment seed, making policy progress easier to compare.
 The seed is derived into every artifact directory from the YAML `seed` value,
 so different runs cannot silently overwrite each other.
 
+### SAC hyperparameter provenance
+
+The HalfCheetah preset uses the common SAC settings reported by Haarnoja et al.
+(2018a), rather than claiming that the complete experiment reproduces the
+paper. The implementation also uses the later automatic entropy-temperature
+formulation from Haarnoja et al. (2018b). Settings introduced for this project
+are identified separately below.
+
+| Setting | Value | Provenance |
+| --- | --- | --- |
+| Optimiser | Adam | Haarnoja et al. (2018a), supplementary Table 1 |
+| Actor and critic learning rates | `3e-4` | Haarnoja et al. (2018a), supplementary Table 1 |
+| Discount, γ | `0.99` | Haarnoja et al. (2018a), supplementary Table 1 |
+| Replay capacity | `1,000,000` | Haarnoja et al. (2018a), supplementary Table 1 |
+| Hidden architecture | Two layers of 256 units | Haarnoja et al. (2018a), supplementary Table 1 |
+| Activation | ReLU | Haarnoja et al. (2018a), supplementary Table 1 |
+| Batch size | `256` | Haarnoja et al. (2018a), supplementary Table 1 |
+| Polyak coefficient, τ | `0.005` | Haarnoja et al. (2018a), supplementary Table 1 |
+| Target-update interval | Every step | Haarnoja et al. (2018a), supplementary Table 1 |
+| Gradient updates | One per environment step after warm-up | Haarnoja et al. (2018a) for update frequency; project choice for warm-up |
+| Entropy temperature | Learned automatically with target entropy `-action_dim` | Automatic-temperature formulation from Haarnoja et al. (2018b) |
+| Temperature learning rate | `3e-4` | Project choice matching the actor and critic learning rate |
+| Initial temperature, α | `0.2` | Project initialisation choice; α is subsequently learned |
+| Environment | `HalfCheetah-v5` | Project choice using the current Gymnasium environment; the 2018 paper evaluated `HalfCheetah-v1` |
+| Random seed | `500336` | Project experiment seed |
+| Compute device | CPU (`cuda: false`) | Project runtime choice for the local Mac |
+| Replay warm-up | `10,000` steps | Project experiment choice |
+| Training budget | `100,000` environment steps | Project MVP compute budget, not the paper's training horizon |
+| Logging | Every 100 steps | Project monitoring choice |
+| Evaluation | Five episodes every 5,000 steps | Project evaluation choice |
+| Policy milestones | 0, 20k, 40k, 60k, 80k, and 100k | Project comparison-video schedule |
+| Artifact root | `outputs/experiments/half-cheetah` | Project output-layout choice |
+
+References:
+
+- Haarnoja, Zhou, Abbeel, and Levine (2018a), [*Soft Actor-Critic: Off-Policy Maximum Entropy Deep Reinforcement Learning with a Stochastic Actor*](https://arxiv.org/abs/1801.01290), arXiv:1801.01290. The exact shared settings are listed in the [supplementary hyperparameter table](https://proceedings.mlr.press/v80/haarnoja18b/haarnoja18b-supp.pdf).
+- Haarnoja et al. (2018b), [*Soft Actor-Critic Algorithms and Applications*](https://arxiv.org/abs/1812.05905), arXiv:1812.05905.
+
 To activate the environment manually:
 
 ```bash
