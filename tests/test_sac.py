@@ -12,8 +12,8 @@ from src.networks.sac import (
     compute_critic_loss,
     compute_td_target,
     compute_temperature_loss,
+    polyak_update,
     sample_action,
-    soft_update,
 )
 from src.utils.batch import Batch
 
@@ -57,7 +57,7 @@ def test_deterministic_sample_is_tanh_mean():
     assert torch.equal(log_prob, torch.zeros(1, 1))
 
 
-def test_soft_update_interpolates_parameters():
+def test_polyak_update_interpolates_parameters():
     """Polyak averaging must interpolate every target parameter."""
     online = nn.Linear(3, 2)
     target = nn.Linear(3, 2)
@@ -67,7 +67,7 @@ def test_soft_update_interpolates_parameters():
         for parameter in target.parameters():
             parameter.zero_()
 
-    soft_update(target, online, tau=0.25)
+    polyak_update(target, online, tau=0.25)
 
     assert all(
         torch.allclose(parameter, torch.full_like(parameter, 0.25))
@@ -76,12 +76,12 @@ def test_soft_update_interpolates_parameters():
 
 
 @pytest.mark.parametrize("tau", [-0.01, 1.01])
-def test_soft_update_rejects_invalid_tau(tau: float):
-    """Target updates must reject interpolation factors outside [0, 1]."""
+def test_polyak_update_rejects_invalid_tau(tau: float):
+    """Polyak updates must reject interpolation factors outside [0, 1]."""
     network = nn.Linear(3, 2)
 
     with pytest.raises(ValueError, match="tau"):
-        soft_update(network, network, tau)
+        polyak_update(network, network, tau)
 
 
 class ConstantCritic(nn.Module):

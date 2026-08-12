@@ -16,8 +16,8 @@ from src.networks.sac import (
     compute_critic_loss,
     compute_td_target,
     compute_temperature_loss,
+    polyak_update,
     sample_action,
-    soft_update,
 )
 from src.utils.batch import Batch
 
@@ -149,8 +149,8 @@ class SACAgent:
         temperature_loss.backward()
         self.temperature_optimiser.step()
 
-        soft_update(self.target_q1, self.q1, self.tau)
-        soft_update(self.target_q2, self.q2, self.tau)
+        polyak_update(self.target_q1, self.q1, self.tau)
+        polyak_update(self.target_q2, self.q2, self.tau)
 
         return SACUpdateResult(
             critic_loss=critic_loss.item(),

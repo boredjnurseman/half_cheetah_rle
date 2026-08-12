@@ -7,10 +7,10 @@ without changing algorithm behaviour or introducing unnecessary abstractions.
 
 ## API change
 
-Rename `soft_update(target_net, online_net, tau)` to
-`polyak_update(target_net, online_net, tau)` throughout production code, tests,
-and current project documentation. Do not retain a compatibility alias: the
-repository owns every current caller, and one canonical name avoids ambiguity.
+Use `polyak_update(target_net, online_net, tau)` throughout production code,
+tests, and current project documentation. Do not retain a second compatibility
+name: the repository owns every current caller, and one canonical name avoids
+ambiguity.
 
 The function contract remains unchanged. Its docstring will state the update
 explicitly:

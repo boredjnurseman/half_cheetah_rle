@@ -81,8 +81,8 @@ def sample_action(
     return action, log_prob - squash_correction
 
 
-def soft_update(target_net: nn.Module, online_net: nn.Module, tau: float) -> None:
-    """Apply Polyak averaging from an online network to its target."""
+def polyak_update(target_net: nn.Module, online_net: nn.Module, tau: float) -> None:
+    """Apply θ_target ← (1 - τ)θ_target + τθ_online."""
     if not 0.0 <= tau <= 1.0:
         raise ValueError("tau must be between 0 and 1.")
 
@@ -101,7 +101,7 @@ def compute_td_target(
     gamma: float,
     alpha: torch.Tensor,
 ) -> torch.Tensor:
-    """Calculate the entropy-adjusted Bellman target without gradients."""
+    """Return y = r + γ(1-terminated)(min(Q′1, Q′2) - α log π)."""
     with torch.no_grad():
         next_action, next_log_prob = sample_action(*actor(batch.next_obs))
         next_q = torch.minimum(
@@ -119,7 +119,7 @@ def compute_critic_loss(
     batch: Batch,
     td_target: torch.Tensor,
 ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-    """Return the combined and individual twin-critic losses."""
+    """Return L_Q = mean((Q1-y)²) + mean((Q2-y)²) and its terms."""
     q1_loss = (q1(batch.obs, batch.action) - td_target).square().mean()
     q2_loss = (q2(batch.obs, batch.action) - td_target).square().mean()
     return q1_loss + q2_loss, q1_loss, q2_loss
@@ -132,7 +132,7 @@ def compute_actor_loss(
     obs: torch.Tensor,
     alpha: torch.Tensor,
 ) -> tuple[torch.Tensor, torch.Tensor]:
-    """Return the entropy-regularised policy loss and sampled log probability."""
+    """Return J_π = mean(α log π - min(Q1, Q2)) and sampled log π."""
     action, log_prob = sample_action(*actor(obs))
     q_value = torch.minimum(q1(obs, action), q2(obs, action))
     return (alpha.detach() * log_prob - q_value).mean(), log_prob
@@ -143,5 +143,5 @@ def compute_temperature_loss(
     log_prob: torch.Tensor,
     target_entropy: float,
 ) -> torch.Tensor:
-    """Return the automatic entropy-temperature objective."""
+    """Return J_α = -mean(log α * stop_gradient(log π + target_entropy))."""
     return -(log_alpha * (log_prob + target_entropy).detach()).mean()
