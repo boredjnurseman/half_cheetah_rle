@@ -120,6 +120,9 @@ ipython_config.py
 # Generated experiment artifacts
 outputs/
 
+# Local agent planning artifacts
+docs/superpowers/
+
 # pixi
 #   Similar to Pipfile.lock, it is generally recommended to include pixi.lock in version control.
 # pixi.lock
