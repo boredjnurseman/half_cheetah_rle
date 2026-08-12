@@ -136,7 +136,7 @@ def train(config: TrainingConfig) -> TrainingResult:
 
     # Evaluation deliberately reuses the same episode seeds at every milestone
     # so policy progress is not confounded by different environment starts.
-    evaluation_seed = seeds.environment + 1_000_000
+    evaluation_seed = config.seed
     best_mean_return = -math.inf
     best_step = 0
     milestone_paths: list[Path] = []
