@@ -1,3 +1,5 @@
+"""Transition-batch type shared by replay storage and SAC updates."""
+
 from typing import NamedTuple
 
 import torch

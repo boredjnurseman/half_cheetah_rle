@@ -4,13 +4,13 @@
 
 **Goal:** Build a complete `Pendulum-v1` SAC demonstration with smoke and full presets, periodic deterministic evaluation, best-policy checkpointing, CSV and TensorBoard metrics, and deterministic MP4 rollout generation.
 
-**Architecture:** Keep SAC learning inside the existing `SACAgent`, with the training script owning environment interaction and uniform replay. Add focused utilities for normalised action scaling, validated configuration, evaluation-only checkpoints, deterministic evaluation, and dual CSV/TensorBoard logging. Retain the existing three-script boundary for training, evaluation, and visualization.
+**Architecture:** Keep SAC learning inside the existing `SACAgent`, with the training script owning environment interaction and uniform replay. Add focused utilities for normalised action scaling, validated configuration, evaluation-only checkpoints, deterministic evaluation, and dual CSV/TensorBoard logging. Retain the existing three-script boundary for training, evaluation, and visualisation.
 
 **Tech Stack:** Python 3.12, PyTorch 2.13+, Gymnasium 1.3+, NumPy 2.5+, PyYAML 6+, TensorBoard 2.21+, ImageIO 2.37+, pytest 9+, Ruff 0.16+
 
 ## Global Constraints
 
-- Use `Pendulum-v1` and uniform `ReplayBuffer`; do not import or select prioritized replay.
+- Use `Pendulum-v1` and uniform `ReplayBuffer`; do not import or select prioritised replay.
 - The actor and replay buffer use normalised actions in `[-1, 1]`; scale only the action passed to `env.step`.
 - Store Gymnasium `terminated` in replay and reset episodes on `terminated or truncated`.
 - Save evaluation-only `best.pt` on strict mean-return improvement; do not add resumable training state.
@@ -19,7 +19,7 @@
 - Codex may run unit tests and `configs/smoke_test.yaml` only.
 - The user runs full training, five-episode threshold evaluation, TensorBoard monitoring, and MP4 encoding locally.
 - Do not run `configs/sac.yaml` or `scripts/visualise.py` during automated verification.
-- Use British English in identifiers, docstrings, comments, CLI help, log labels, and documentation; write `normalised`, never `normalized`.
+- Use British English in identifiers, docstrings, comments, CLI help, log labels, and documentation; use `normalised` consistently.
 - Every touched Python module, public class, and public function must have a useful docstring describing its role or contract.
 - Add concise comments to non-obvious reinforcement-learning, action-scaling, checkpoint, lifecycle, and termination/truncation logic; do not comment self-evident syntax.
 
@@ -304,7 +304,7 @@ Run: `.venv/bin/python -m pytest tests/test_shared_utils.py -k "checkpoint" -v`
 
 Expected: FAIL because checkpoint functions are missing.
 
-- [ ] **Step 3: Implement checkpoint serialization**
+- [ ] **Step 3: Implement checkpoint serialisation**
 
 Define this immutable loaded type in `src/utils/checkpoints.py`:
 
@@ -717,7 +717,7 @@ Reset on `terminated or truncated`, logging episode return and length. When `len
 
 - [ ] **Step 5: Implement periodic evaluation and strict checkpoint replacement**
 
-At `step % evaluation_interval == 0` and at the final step, call `evaluate_actor` with the configured episode count. Log mean/std under category `evaluation`. Initialize `best_mean_return = -math.inf` and `best_step = 0`; if `should_replace_best`, call `save_policy_checkpoint` and update both values.
+At `step % evaluation_interval == 0` and at the final step, call `evaluate_actor` with the configured episode count. Log mean/std under category `evaluation`. Initialise `best_mean_return = -math.inf` and `best_step = 0`; if `should_replace_best`, call `save_policy_checkpoint` and update both values.
 
 ```python
 if step % config.evaluation_interval == 0 or step == config.total_steps:
@@ -803,7 +803,7 @@ git commit -m "feat: add Pendulum SAC training workflow"
 - Produces: `evaluate_checkpoint(path, episodes, seed, device="cpu") -> EvaluationResult`.
 - Produces evaluation CLI flags: `--checkpoint`, `--episodes`, `--threshold`, `--seed`, `--device`.
 - Produces: `collect_rollout_frames(env, normalised_policy, seed) -> tuple[list[np.ndarray], float]`.
-- Produces visualization CLI flags: `--checkpoint`, `--output`, `--seed`, `--fps`, `--device`.
+- Produces visualisation CLI flags: `--checkpoint`, `--output`, `--seed`, `--fps`, `--device`.
 
 - [ ] **Step 1: Write failing checkpoint-evaluation test**
 
@@ -912,7 +912,7 @@ Run: `.venv/bin/python -m pytest tests/test_integration.py -k "rollout_frames" -
 
 Expected: FAIL because `collect_rollout_frames` is missing.
 
-- [ ] **Step 7: Implement frame collection and visualization CLI**
+- [ ] **Step 7: Implement frame collection and visualisation CLI**
 
 `collect_rollout_frames(env, normalised_policy, seed)` resets, records the initial frame, repeatedly scales deterministic normalised actions, steps, records frames, sums reward, and stops on `terminated or truncated`.
 

@@ -52,6 +52,7 @@ class SACAgent:
         *,
         activation: str = "relu",
     ) -> None:
+        """Build the policy, twin critics, targets, and entropy temperature."""
         if initial_alpha <= 0.0:
             raise ValueError("initial_alpha must be positive.")
         if not 0.0 <= gamma <= 1.0:
@@ -62,6 +63,8 @@ class SACAgent:
         self.device = torch.device(device)
         self.gamma = gamma
         self.tau = tau
+        # The common SAC default asks for roughly one nat of entropy per
+        # action dimension, while still permitting an explicit override.
         self.target_entropy = (
             -float(action_dim) if target_entropy is None else target_entropy
         )
@@ -71,20 +74,22 @@ class SACAgent:
         ).to(self.device)
         self.q1 = QNetwork(obs_dim, action_dim, hidden_dims, activation).to(self.device)
         self.q2 = QNetwork(obs_dim, action_dim, hidden_dims, activation).to(self.device)
+        # Target critics begin as exact frozen copies of their online partners.
         self.target_q1 = deepcopy(self.q1).requires_grad_(False)
         self.target_q2 = deepcopy(self.q2).requires_grad_(False)
 
-        self.actor_optimizer = optim.Adam(self.actor.parameters(), lr=actor_lr)
-        self.critic_optimizer = optim.Adam(
+        self.actor_optimiser = optim.Adam(self.actor.parameters(), lr=actor_lr)
+        self.critic_optimiser = optim.Adam(
             [*self.q1.parameters(), *self.q2.parameters()], lr=critic_lr
         )
+        # Optimising log(alpha) keeps the learned temperature strictly positive.
         self.log_alpha = torch.tensor(
             log(initial_alpha),
             dtype=torch.float32,
             device=self.device,
             requires_grad=True,
         )
-        self.temperature_optimizer = optim.Adam([self.log_alpha], lr=alpha_lr)
+        self.temperature_optimiser = optim.Adam([self.log_alpha], lr=alpha_lr)
 
     @property
     def alpha(self) -> torch.Tensor:
@@ -118,19 +123,21 @@ class SACAgent:
             self.q1, self.q2, batch, td_target
         )
 
-        self.critic_optimizer.zero_grad(set_to_none=True)
+        self.critic_optimiser.zero_grad(set_to_none=True)
         critic_loss.backward()
-        self.critic_optimizer.step()
+        self.critic_optimiser.step()
 
+        # Freeze critic parameters during the actor step while preserving the
+        # gradient through Q(s, actor(s)) back to the actor itself.
         for parameter in (*self.q1.parameters(), *self.q2.parameters()):
             parameter.requires_grad_(False)
         try:
             actor_loss, log_prob = compute_actor_loss(
                 self.actor, self.q1, self.q2, batch.obs, self.alpha
             )
-            self.actor_optimizer.zero_grad(set_to_none=True)
+            self.actor_optimiser.zero_grad(set_to_none=True)
             actor_loss.backward()
-            self.actor_optimizer.step()
+            self.actor_optimiser.step()
         finally:
             for parameter in (*self.q1.parameters(), *self.q2.parameters()):
                 parameter.requires_grad_(True)
@@ -138,9 +145,9 @@ class SACAgent:
         temperature_loss = compute_temperature_loss(
             self.log_alpha, log_prob, self.target_entropy
         )
-        self.temperature_optimizer.zero_grad(set_to_none=True)
+        self.temperature_optimiser.zero_grad(set_to_none=True)
         temperature_loss.backward()
-        self.temperature_optimizer.step()
+        self.temperature_optimiser.step()
 
         soft_update(self.target_q1, self.q1, self.tau)
         soft_update(self.target_q2, self.q2, self.tau)

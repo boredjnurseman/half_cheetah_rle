@@ -28,11 +28,11 @@ The existing three-script scaffold remains in place:
 Supporting responsibilities remain outside the scripts:
 
 - `src/utils/actions.py` converts between normalised policy actions and environment action bounds.
-- `src/utils/checkpoints.py` serializes and reconstructs the evaluation policy and its metadata.
+- `src/utils/checkpoints.py` serialises and reconstructs the evaluation policy and its metadata.
 - `src/utils/metrics.py` owns CSV and TensorBoard metric writers.
 - An evaluation helper owns deterministic rollout aggregation so training and standalone evaluation use identical semantics.
 
-No experiment-runner framework, callbacks system, prioritized replay, or training-resume mechanism is introduced for this MVP.
+No experiment-runner framework, callbacks system, prioritised replay, or training-resume mechanism is introduced for this MVP.
 
 ## Action representation
 
@@ -48,7 +48,7 @@ Pendulum environment action [-2, 2]
 
 Replay stores normalised actions. Consequently, both replayed critic actions and actions produced during SAC target and actor calculations share the same representation. HalfCheetah's `[-1, 1]` action bounds make the same conversion an identity operation.
 
-Warm-up actions are sampled uniformly in normalised action space, scaled for the environment, and stored in normalised form. Evaluation and visualization apply the same scaling boundary.
+Warm-up actions are sampled uniformly in normalised action space, scaled for the environment, and stored in normalised form. Evaluation and visualisation apply the same scaling boundary.
 
 ## Training data flow
 
@@ -98,7 +98,7 @@ outputs/
 └── videos/pendulum-best.mp4
 ```
 
-Parent directories are created when first needed. Evaluation and visualization report a clear error when the checkpoint does not exist or lacks required metadata.
+Parent directories are created when first needed. Evaluation and visualisation report a clear error when the checkpoint does not exist or lacks required metadata.
 
 ## Command-line interface
 
