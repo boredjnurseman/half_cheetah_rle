@@ -21,6 +21,7 @@ class ActorNetwork(nn.Module):
         activation: str = "relu",
         log_std_bounds: tuple[float, float] = (-20.0, 2.0),
     ) -> None:
+        """Build a Gaussian policy head with bounded log standard deviation."""
         super().__init__()
 
         if obs_dim <= 0:

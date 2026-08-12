@@ -1,3 +1,5 @@
+"""Abstract contracts for uniform and priority-based replay buffers."""
+
 from abc import ABC, abstractmethod
 
 
@@ -6,16 +8,16 @@ class IReplayBuffer(ABC):
 
     @abstractmethod
     def add_sample(self, obs, action, reward, next_obs, terminated):
-        pass
+        """Store one environment transition."""
 
     @abstractmethod
     def select_batch(self, batch_size):
-        pass
+        """Select a transition batch for a learner update."""
 
 
 class IPriorityReplayBuffer(IReplayBuffer, ABC):
-    """Interface for a replay buffer with prioritized experience replay."""
+    """Interface for a replay buffer with prioritised experience replay."""
 
     @abstractmethod
     def add_sample(self, obs, action, reward, next_obs, terminated, error):
-        pass
+        """Store one transition with its current TD error."""

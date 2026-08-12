@@ -50,12 +50,8 @@ def test_half_cheetah_config_defines_six_policy_milestones():
     assert config.env_id == "HalfCheetah-v5"
     assert config.total_steps == 100_000
     assert config.milestone_steps == (0, 20_000, 40_000, 60_000, 80_000, 100_000)
-    assert config.run_dir == Path(
-        "outputs/experiments/half-cheetah/seed-500336"
-    )
-    assert config.best_checkpoint_path == (
-        config.run_dir / "checkpoints" / "best.pt"
-    )
+    assert config.run_dir == Path("outputs/experiments/half-cheetah/seed-500336")
+    assert config.best_checkpoint_path == (config.run_dir / "checkpoints" / "best.pt")
 
 
 @pytest.mark.parametrize(
@@ -73,9 +69,7 @@ def test_config_rejects_invalid_milestone_schedule(tmp_path, milestones):
 
 def test_milestone_checkpoint_path_zero_pads_the_step(tmp_path):
     """Lexical filenames must also describe chronological milestone order."""
-    assert milestone_checkpoint_path(tmp_path, 20_000) == (
-        tmp_path / "step-020000.pt"
-    )
+    assert milestone_checkpoint_path(tmp_path, 20_000) == (tmp_path / "step-020000.pt")
 
 
 def test_scale_action_maps_normalised_endpoints_to_environment_bounds():

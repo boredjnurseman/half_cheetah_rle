@@ -1,3 +1,5 @@
+"""Replay sample type containing transitions and sampling metadata."""
+
 from typing import NamedTuple
 
 import numpy as np
@@ -12,7 +14,7 @@ class ReplaySample(NamedTuple):
     Attributes:
         batch: The sampled environment transitions.
         indices: The physical buffer indices selected for this sample. A
-            future prioritized sampler can use these indices to update the
+            future prioritised sampler can use these indices to update the
             corresponding priorities after new TD errors are calculated.
         weights: Per-transition importance-sampling weights with shape
             ``(batch_size, 1)``. Uniform replay returns weights of one, so

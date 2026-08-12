@@ -18,10 +18,50 @@ uv run python --version
 For example:
 
 ```bash
-uv run python scripts/train.py
-uv run tensorboard --logdir logs/tensorboard
+uv run python scripts/sac_train.py --config configs/sac_smoke_test.yaml
 uv run ruff check .
 ```
+
+## SAC experiments
+
+The SAC scripts are environment-agnostic: YAML presets select Pendulum or
+HalfCheetah, hyperparameters, evaluation schedules, milestones, and artifact
+roots. Training uses stochastic actions; evaluation and videos use the
+deterministic `tanh(mu)` action from the same learned stochastic policy.
+
+Run the inexpensive wiring check with:
+
+```bash
+uv run python scripts/sac_train.py --config configs/sac_smoke_test.yaml
+```
+
+Codex does not run the following four expensive commands. Run them locally
+from the repository root for the full HalfCheetah experiment:
+
+```bash
+# Full HalfCheetah training — user runs locally
+uv run python scripts/sac_train.py --config configs/sac_half_cheetah.yaml
+
+# Monitor training — user runs locally
+uv run tensorboard \
+  --logdir outputs/experiments/half-cheetah/seed-500336/tensorboard
+
+# Evaluate the selected policy — user runs locally
+uv run python scripts/sac_eval.py \
+  --checkpoint outputs/experiments/half-cheetah/seed-500336/checkpoints/best.pt \
+  --episodes 5
+
+# Encode all six milestone videos — user runs locally
+uv run python scripts/sac_visualise.py \
+  --checkpoint-dir outputs/experiments/half-cheetah/seed-500336/checkpoints/milestones \
+  --output-dir outputs/videos/half-cheetah/seed-500336
+```
+
+The milestone directory contains deterministic actor snapshots from steps 0,
+20,000, 40,000, 60,000, 80,000, and 100,000. The visualiser gives every
+checkpoint the same environment seed, making policy progress easier to compare.
+The seed is derived into every artifact directory from the YAML `seed` value,
+so different runs cannot silently overwrite each other.
 
 To activate the environment manually:
 
@@ -42,7 +82,8 @@ Running `uv sync` installs the following project dependencies automatically.
 | Package | Purpose |
 | --- | --- |
 | `torch` | Tensors, neural networks, probability distributions, automatic differentiation, and optimisers |
-| `gymnasium[mujoco]` | Gymnasium, MuJoCo, `Pendulum-v1`, and `HalfCheetah-v5` |
+| `gymnasium[classic-control,mujoco]` | Gymnasium environments, Pendulum rendering, and MuJoCo simulation and rendering |
+| `pygame-ce` | RGB rendering for classic-control environments such as `Pendulum-v1` |
 | `numpy` | Numerical arrays, observations, actions, replay data, and analysis |
 | `pyyaml` | Loading YAML experiment configuration |
 
