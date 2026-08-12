@@ -10,7 +10,7 @@
 
 ## Global Constraints
 
-- Rename `soft_update(target_net, online_net, tau)` to `polyak_update(target_net, online_net, tau)` without a compatibility alias.
+- Expose `polyak_update(target_net, online_net, tau)` as the sole target-update helper, without a compatibility alias.
 - Preserve algorithm behaviour and the existing public signatures of every other SAC helper.
 - Use British English throughout identifiers, docstrings, comments, tests, and documentation.
 - Document the Polyak, Bellman-target, critic, actor, and temperature equations concisely.
@@ -107,9 +107,8 @@ Use these concise contracts in `src/networks/sac.py`:
 
 - [ ] **Step 5: Update historical project documentation**
 
-Replace remaining prose and code references to `soft_update` with
-`polyak_update` in the two listed historical design/plan files. Preserve their
-meaning and British English.
+Ensure the two listed historical design/plan files use `polyak_update` in prose
+and code examples. Preserve their meaning and British English.
 
 - [ ] **Step 6: Run focused and complete verification**
 
