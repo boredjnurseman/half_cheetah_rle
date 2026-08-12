@@ -55,19 +55,27 @@ code. Validation requires the list to be non-empty, unique, strictly
 increasing, non-negative, and no greater than `total_steps`. Step zero is
 required so the comparison always includes the untrained policy.
 
-Artifact configuration separates the selected best policy from milestone
-snapshots:
+Artifact configuration declares one environment-specific root. `TrainingConfig`
+derives a seed-specific run directory from `config.seed`, so changing the seed
+cannot silently write into a misleading directory:
 
 ```yaml
 artifacts:
-  best_checkpoint_path: outputs/checkpoints/half-cheetah/best.pt
-  milestone_checkpoint_dir: outputs/checkpoints/half-cheetah/milestones
-  csv_path: outputs/metrics/half-cheetah/training.csv
-  tensorboard_dir: outputs/tensorboard/half-cheetah
+  root: outputs/experiments/half-cheetah
 ```
 
-The Pendulum and smoke presets use their own output namespaces so runs cannot
-overwrite one another.
+For seed `500336`, the derived paths are:
+
+```text
+outputs/experiments/half-cheetah/seed-500336/checkpoints/best.pt
+outputs/experiments/half-cheetah/seed-500336/checkpoints/milestones/
+outputs/experiments/half-cheetah/seed-500336/metrics/training.csv
+outputs/experiments/half-cheetah/seed-500336/tensorboard/
+```
+
+The Pendulum and smoke presets use their own artifact roots. Consequently,
+neither environments nor seeds can overwrite one another. The seed appears
+once in YAML as `seed`; output identity is always derived from that value.
 
 ## Training and checkpoint data flow
 
@@ -120,16 +128,16 @@ Single-checkpoint mode:
 
 ```bash
 uv run python scripts/sac_visualise.py \
-  --checkpoint outputs/checkpoints/half-cheetah/best.pt \
-  --output outputs/videos/half-cheetah/best.mp4
+  --checkpoint outputs/experiments/half-cheetah/seed-500336/checkpoints/best.pt \
+  --output outputs/videos/half-cheetah/seed-500336/best.mp4
 ```
 
 Milestone-directory mode:
 
 ```bash
 uv run python scripts/sac_visualise.py \
-  --checkpoint-dir outputs/checkpoints/half-cheetah/milestones \
-  --output-dir outputs/videos/half-cheetah
+  --checkpoint-dir outputs/experiments/half-cheetah/seed-500336/checkpoints/milestones \
+  --output-dir outputs/videos/half-cheetah/seed-500336
 ```
 
 Directory mode discovers only files matching `step-*.pt`, extracts and sorts
@@ -160,6 +168,7 @@ locally.
 Automated tests cover:
 
 - complete configuration loading and invalid milestone schedules;
+- artifact paths derived from the configured seed;
 - normalised action scaling and sampling;
 - step-zero and scheduled milestone checkpoint creation;
 - strict best-policy replacement independent of milestone saving;
