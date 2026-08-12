@@ -3,6 +3,7 @@
 import subprocess
 import sys
 from dataclasses import replace
+from importlib.util import find_spec
 from pathlib import Path
 
 import numpy as np
@@ -38,6 +39,11 @@ class TwoStepRenderEnv:
         """Advance one step and truncate after the second transition."""
         self.steps += 1
         return np.zeros(3, dtype=np.float32), 1.0, False, self.steps == 2, {}
+
+
+def test_pendulum_rgb_rendering_dependency_is_available():
+    """The installed MVP dependencies must include Pendulum's renderer."""
+    assert find_spec("pygame") is not None
 
 
 def test_train_script_help_runs_from_repository_root():
