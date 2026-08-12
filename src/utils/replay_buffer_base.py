@@ -18,7 +18,7 @@ class ReplayBufferBase(ABC):
     Once capacity is reached, new transitions overwrite the oldest entries.
     Sampled transitions are converted to float32 tensors on the configured device.
 
-    Sampling can be uniform with replacement or prioritized without.
+    Sampling can be uniform with replacement or prioritised without.
     When no random generator is provided, a generator seeded from
     ``DEFAULT_SEEDS.replay`` is used.
 
@@ -40,7 +40,7 @@ class ReplayBufferBase(ABC):
 
     @abstractmethod
     def _batch_indices(self, batch_size):
-        pass
+        """Return physical storage indices for one sample batch."""
 
     def __init__(
         self,
@@ -49,6 +49,7 @@ class ReplayBufferBase(ABC):
         rng: np.random.Generator | None = None,
         device: torch.device | str | None = None,
     ) -> None:
+        """Allocate circular transition storage for an environment's spaces."""
         # Flatten the environment-space shapes into feature counts. For
         # HalfCheetah-v5 these are 17 observation and 6 action features.
         self._obs_dim = int(np.prod(env.observation_space.shape))
@@ -187,7 +188,7 @@ class ReplayBufferBase(ABC):
             A ``ReplaySample`` containing the transition batch, sampled buffer
             indices and unit importance-sampling weights. Returning this
             metadata keeps the training-loop interface compatible with a
-            future prioritized replay implementation.
+            future prioritised replay implementation.
 
         Raises:
             ValueError: If the buffer is empty or ``batch_size`` is not
@@ -206,6 +207,7 @@ class ReplayBufferBase(ABC):
         # Advanced NumPy indexing builds the selected CPU batch.
         # PyTorch then converts to float32 and transfers it to the configured device.
         def tensor(array: np.ndarray) -> torch.Tensor:
+            """Select sampled rows and transfer them to the learner device."""
             return torch.as_tensor(
                 array[indices],
                 dtype=torch.float32,
@@ -214,7 +216,7 @@ class ReplayBufferBase(ABC):
 
         # Keep transition data separate from sampling metadata. The SAC update
         # can work with a clear Batch object, while ReplaySample carries the
-        # extra information eventually required by prioritized replay.
+        # extra information eventually required by prioritised replay.
         batch = Batch(
             obs=tensor(self.observations),
             action=tensor(self.actions),

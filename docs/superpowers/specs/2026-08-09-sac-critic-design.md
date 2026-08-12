@@ -44,7 +44,7 @@ Standalone functions perform the SAC mathematics and receive their dependencies 
 - `compute_critic_loss`: calculate the two critic losses and their combined optimisation objective.
 - `compute_actor_loss`: calculate the policy objective using the minimum online critic estimate.
 - `compute_temperature_loss`: calculate the automatic entropy-temperature objective.
-- `soft_update`: apply the Polyak update from each online critic to its corresponding target.
+- `polyak_update`: apply the Polyak update from each online critic to its corresponding target.
 
 These functions do not own networks, optimisers, replay buffers, or training counters. Optimiser operations and the unavoidable target-parameter mutation remain in a thin orchestration layer.
 
@@ -59,7 +59,7 @@ A thin `SACAgent` may own the actor, four critic instances, optimisers, entropy-
 3. Both online critics evaluate the sampled observation-action pairs.
 4. The combined critic objective updates `q1` and `q2` through the shared critic optimiser.
 5. Actor and temperature objectives are calculated and updated separately.
-6. `soft_update` updates `target_q1` from `q1` and `target_q2` from `q2`.
+6. `polyak_update` updates `target_q1` from `q1` and `target_q2` from `q2`.
 
 ## Validation boundary
 

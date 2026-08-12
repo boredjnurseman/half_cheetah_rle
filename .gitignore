@@ -225,5 +225,6 @@ checkpoints/
 *.onnx
 
 # Rendered videos and outputs
+outputs/
 *.mp4
 *.gif

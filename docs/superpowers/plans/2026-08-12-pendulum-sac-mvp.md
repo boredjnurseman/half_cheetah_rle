@@ -4,14 +4,14 @@
 
 **Goal:** Build a complete `Pendulum-v1` SAC demonstration with smoke and full presets, periodic deterministic evaluation, best-policy checkpointing, CSV and TensorBoard metrics, and deterministic MP4 rollout generation.
 
-**Architecture:** Keep SAC learning inside the existing `SACAgent`, with the training script owning environment interaction and uniform replay. Add focused utilities for normalized action scaling, validated configuration, evaluation-only checkpoints, deterministic evaluation, and dual CSV/TensorBoard logging. Retain the existing three-script boundary for training, evaluation, and visualization.
+**Architecture:** Keep SAC learning inside the existing `SACAgent`, with the training script owning environment interaction and uniform replay. Add focused utilities for normalised action scaling, validated configuration, evaluation-only checkpoints, deterministic evaluation, and dual CSV/TensorBoard logging. Retain the existing three-script boundary for training, evaluation, and visualisation.
 
 **Tech Stack:** Python 3.12, PyTorch 2.13+, Gymnasium 1.3+, NumPy 2.5+, PyYAML 6+, TensorBoard 2.21+, ImageIO 2.37+, pytest 9+, Ruff 0.16+
 
 ## Global Constraints
 
-- Use `Pendulum-v1` and uniform `ReplayBuffer`; do not import or select prioritized replay.
-- The actor and replay buffer use normalized actions in `[-1, 1]`; scale only the action passed to `env.step`.
+- Use `Pendulum-v1` and uniform `ReplayBuffer`; do not import or select prioritised replay.
+- The actor and replay buffer use normalised actions in `[-1, 1]`; scale only the action passed to `env.step`.
 - Store Gymnasium `terminated` in replay and reset episodes on `terminated or truncated`.
 - Save evaluation-only `best.pt` on strict mean-return improvement; do not add resumable training state.
 - A successful full run has deterministic mean return at least `-250` across five episodes.
@@ -19,10 +19,13 @@
 - Codex may run unit tests and `configs/smoke_test.yaml` only.
 - The user runs full training, five-episode threshold evaluation, TensorBoard monitoring, and MP4 encoding locally.
 - Do not run `configs/sac.yaml` or `scripts/visualise.py` during automated verification.
+- Use British English in identifiers, docstrings, comments, CLI help, log labels, and documentation; use `normalised` consistently.
+- Every touched Python module, public class, and public function must have a useful docstring describing its role or contract.
+- Add concise comments to non-obvious reinforcement-learning, action-scaling, checkpoint, lifecycle, and termination/truncation logic; do not comment self-evident syntax.
 
 ---
 
-### Task 1: Validated configuration and normalized action scaling
+### Task 1: Validated configuration and normalised action scaling
 
 **Files:**
 - Modify: `.gitignore`
@@ -35,8 +38,8 @@
 **Interfaces:**
 - Produces: `TrainingConfig` immutable dataclass with all script-facing values flattened into typed fields.
 - Produces: `load_training_config(path: str | Path) -> TrainingConfig`.
-- Produces: `scale_action(normalized_action, low, high) -> np.ndarray`.
-- Produces: `sample_normalized_action(action_dim, rng) -> np.ndarray`.
+- Produces: `scale_action(normalised_action, low, high) -> np.ndarray`.
+- Produces: `sample_normalised_action(action_dim, rng) -> np.ndarray`.
 
 - [ ] **Step 1: Write failing action-scaling tests**
 
@@ -45,10 +48,10 @@ Add to `tests/test_shared_utils.py`:
 ```python
 import numpy as np
 
-from src.utils.actions import sample_normalized_action, scale_action
+from src.utils.actions import sample_normalised_action, scale_action
 
 
-def test_scale_action_maps_normalized_endpoints_to_pendulum_bounds():
+def test_scale_action_maps_normalised_endpoints_to_pendulum_bounds():
     low = np.array([-2.0], dtype=np.float32)
     high = np.array([2.0], dtype=np.float32)
 
@@ -57,8 +60,8 @@ def test_scale_action_maps_normalized_endpoints_to_pendulum_bounds():
     assert np.array_equal(scale_action(np.array([1.0]), low, high), high)
 
 
-def test_sample_normalized_action_respects_shape_and_bounds():
-    action = sample_normalized_action(3, np.random.default_rng(7))
+def test_sample_normalised_action_respects_shape_and_bounds():
+    action = sample_normalised_action(3, np.random.default_rng(7))
 
     assert action.shape == (3,)
     assert action.dtype == np.float32
@@ -71,7 +74,7 @@ Run: `.venv/bin/python -m pytest tests/test_shared_utils.py -k "action" -v`
 
 Expected: FAIL because both functions are missing.
 
-- [ ] **Step 3: Implement normalized action utilities**
+- [ ] **Step 3: Implement normalised action utilities**
 
 Replace `src/utils/actions.py` with:
 
@@ -82,18 +85,18 @@ import numpy as np
 from numpy.typing import ArrayLike
 
 
-def scale_action(normalized_action: ArrayLike, low: ArrayLike, high: ArrayLike) -> np.ndarray:
-    normalized = np.asarray(normalized_action, dtype=np.float32)
+def scale_action(normalised_action: ArrayLike, low: ArrayLike, high: ArrayLike) -> np.ndarray:
+    normalised = np.asarray(normalised_action, dtype=np.float32)
     lower = np.asarray(low, dtype=np.float32)
     upper = np.asarray(high, dtype=np.float32)
-    if normalized.shape != lower.shape or lower.shape != upper.shape:
+    if normalised.shape != lower.shape or lower.shape != upper.shape:
         raise ValueError("action and bound shapes must match")
     if np.any(lower >= upper):
         raise ValueError("every action lower bound must be below its upper bound")
-    return lower + 0.5 * (normalized + 1.0) * (upper - lower)
+    return lower + 0.5 * (normalised + 1.0) * (upper - lower)
 
 
-def sample_normalized_action(action_dim: int, rng: np.random.Generator) -> np.ndarray:
+def sample_normalised_action(action_dim: int, rng: np.random.Generator) -> np.ndarray:
     if action_dim <= 0:
         raise ValueError("action_dim must be positive")
     return rng.uniform(-1.0, 1.0, size=action_dim).astype(np.float32)
@@ -301,7 +304,7 @@ Run: `.venv/bin/python -m pytest tests/test_shared_utils.py -k "checkpoint" -v`
 
 Expected: FAIL because checkpoint functions are missing.
 
-- [ ] **Step 3: Implement checkpoint serialization**
+- [ ] **Step 3: Implement checkpoint serialisation**
 
 Define this immutable loaded type in `src/utils/checkpoints.py`:
 
@@ -439,7 +442,7 @@ def evaluate_policy(rollout: Callable[[int], float], episodes: int, seed: int) -
     return EvaluationResult(returns, float(np.mean(returns)), float(np.std(returns)))
 ```
 
-Also implement `evaluate_actor`. Its rollout closure must create `make_env(env_id, episode_seed, **env_kwargs)`, reset with the episode seed, select deterministic normalized actions from the actor, scale with `scale_action`, accumulate rewards until `terminated or truncated`, and close the environment in `finally`.
+Also implement `evaluate_actor`. Its rollout closure must create `make_env(env_id, episode_seed, **env_kwargs)`, reset with the episode seed, select deterministic normalised actions from the actor, scale with `scale_action`, accumulate rewards until `terminated or truncated`, and close the environment in `finally`.
 
 ```python
 def evaluate_actor(
@@ -461,9 +464,9 @@ def evaluate_actor(
                 obs_tensor = torch.as_tensor(obs, dtype=torch.float32, device=device).reshape(1, -1)
                 with torch.no_grad():
                     mu, _ = actor(obs_tensor)
-                    normalized_action = torch.tanh(mu).squeeze(0).cpu().numpy()
+                    normalised_action = torch.tanh(mu).squeeze(0).cpu().numpy()
                 obs, reward, terminated, truncated, _ = env.step(
-                    scale_action(normalized_action, action_low, action_high)
+                    scale_action(normalised_action, action_low, action_high)
                 )
                 episode_return += float(reward)
                 if terminated or truncated:
@@ -695,26 +698,26 @@ def train(config: TrainingConfig) -> TrainingResult:
 
 Use `derive_component_seeds(config.seed)` and `seed_global_generators`. Construct the environment with `make_env`, derive flattened dimensions from its `Box` spaces, create `SACAgent` from config fields, and create uniform `ReplayBuffer` with `np.random.default_rng(seeds.replay)` and the selected device.
 
-- [ ] **Step 4: Implement normalized collection and SAC updates**
+- [ ] **Step 4: Implement normalised collection and SAC updates**
 
 For steps `1..total_steps`:
 
 ```python
 if step <= config.warmup_steps:
-    normalized_action = sample_normalized_action(action_dim, action_rng)
+    normalised_action = sample_normalised_action(action_dim, action_rng)
 else:
-    normalized_action = agent.select_action(obs)
+    normalised_action = agent.select_action(obs)
 
-env_action = scale_action(normalized_action, action_low, action_high)
+env_action = scale_action(normalised_action, action_low, action_high)
 next_obs, reward, terminated, truncated, _ = env.step(env_action)
-replay.add_sample(obs, normalized_action, reward, next_obs, terminated)
+replay.add_sample(obs, normalised_action, reward, next_obs, terminated)
 ```
 
 Reset on `terminated or truncated`, logging episode return and length. When `len(replay) >= batch_size`, `step >= warmup_steps`, and `step % update_every == 0`, call `agent.update(replay.select_batch(batch_size).batch)`. At `log_interval`, log all `SACUpdateResult` fields under category `update`.
 
 - [ ] **Step 5: Implement periodic evaluation and strict checkpoint replacement**
 
-At `step % evaluation_interval == 0` and at the final step, call `evaluate_actor` with the configured episode count. Log mean/std under category `evaluation`. Initialize `best_mean_return = -math.inf` and `best_step = 0`; if `should_replace_best`, call `save_policy_checkpoint` and update both values.
+At `step % evaluation_interval == 0` and at the final step, call `evaluate_actor` with the configured episode count. Log mean/std under category `evaluation`. Initialise `best_mean_return = -math.inf` and `best_step = 0`; if `should_replace_best`, call `save_policy_checkpoint` and update both values.
 
 ```python
 if step % config.evaluation_interval == 0 or step == config.total_steps:
@@ -799,8 +802,8 @@ git commit -m "feat: add Pendulum SAC training workflow"
 **Interfaces:**
 - Produces: `evaluate_checkpoint(path, episodes, seed, device="cpu") -> EvaluationResult`.
 - Produces evaluation CLI flags: `--checkpoint`, `--episodes`, `--threshold`, `--seed`, `--device`.
-- Produces: `collect_rollout_frames(env, normalized_policy, seed) -> tuple[list[np.ndarray], float]`.
-- Produces visualization CLI flags: `--checkpoint`, `--output`, `--seed`, `--fps`, `--device`.
+- Produces: `collect_rollout_frames(env, normalised_policy, seed) -> tuple[list[np.ndarray], float]`.
+- Produces visualisation CLI flags: `--checkpoint`, `--output`, `--seed`, `--fps`, `--device`.
 
 - [ ] **Step 1: Write failing checkpoint-evaluation test**
 
@@ -909,14 +912,14 @@ Run: `.venv/bin/python -m pytest tests/test_integration.py -k "rollout_frames" -
 
 Expected: FAIL because `collect_rollout_frames` is missing.
 
-- [ ] **Step 7: Implement frame collection and visualization CLI**
+- [ ] **Step 7: Implement frame collection and visualisation CLI**
 
-`collect_rollout_frames(env, normalized_policy, seed)` resets, records the initial frame, repeatedly scales deterministic normalized actions, steps, records frames, sums reward, and stops on `terminated or truncated`.
+`collect_rollout_frames(env, normalised_policy, seed)` resets, records the initial frame, repeatedly scales deterministic normalised actions, steps, records frames, sums reward, and stops on `terminated or truncated`.
 
 ```python
 def collect_rollout_frames(
     env,
-    normalized_policy: Callable[[np.ndarray], np.ndarray],
+    normalised_policy: Callable[[np.ndarray], np.ndarray],
     seed: int,
 ) -> tuple[list[np.ndarray], float]:
     obs, _ = env.reset(seed=seed)
@@ -924,7 +927,7 @@ def collect_rollout_frames(
     episode_return = 0.0
     while True:
         env_action = scale_action(
-            normalized_policy(obs), env.action_space.low, env.action_space.high
+            normalised_policy(obs), env.action_space.low, env.action_space.high
         )
         obs, reward, terminated, truncated, _ = env.step(env_action)
         frames.append(env.render())

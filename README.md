@@ -18,10 +18,44 @@ uv run python --version
 For example:
 
 ```bash
-uv run python scripts/train.py
+uv run python scripts/train.py --config configs/smoke_test.yaml
 uv run tensorboard --logdir logs/tensorboard
 uv run ruff check .
 ```
+
+## Pendulum SAC MVP
+
+The MVP trains Soft Actor-Critic on `Pendulum-v1` with uniform replay. The
+smoke preset is a short wiring check; it does not demonstrate learning:
+
+```bash
+uv run python scripts/train.py --config configs/smoke_test.yaml
+```
+
+Codex does not run the following four expensive commands. Run them locally
+from the repository root when you are ready to train and assess the full MVP:
+
+```bash
+# Full training — user runs locally
+uv run python scripts/train.py --config configs/sac.yaml
+
+# Monitor the full run — user runs locally
+uv run tensorboard --logdir outputs/tensorboard/pendulum
+
+# Five deterministic episodes and the agreed success threshold — user runs locally
+uv run python scripts/evaluate.py \
+  --checkpoint outputs/checkpoints/pendulum/best.pt \
+  --episodes 5 \
+  --threshold -250
+
+# Deterministic MP4 — user runs locally
+uv run python scripts/visualise.py \
+  --checkpoint outputs/checkpoints/pendulum/best.pt \
+  --output outputs/videos/pendulum-best.mp4
+```
+
+Training writes long-form CSV and TensorBoard metrics and retains only the
+actor checkpoint with the best periodic deterministic evaluation return.
 
 To activate the environment manually:
 

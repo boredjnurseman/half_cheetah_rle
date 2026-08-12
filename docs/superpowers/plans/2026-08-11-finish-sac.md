@@ -97,7 +97,7 @@ git commit -m "refactor: align SAC with batch module"
 **Interfaces:**
 - Produces: `ActorNetwork.forward(obs) -> (mu, log_std)`.
 - Produces: `sample_action(mu, log_std, deterministic=False) -> (action, log_prob)`.
-- Produces: `soft_update(target_net, online_net, tau) -> None`.
+- Produces: `polyak_update(target_net, online_net, tau) -> None`.
 
 - [ ] **Step 1: Add actor and sampling tests**
 
@@ -106,7 +106,7 @@ import pytest
 import torch
 
 from src.networks.common import QNetwork
-from src.networks.sac import ActorNetwork, sample_action, soft_update
+from src.networks.sac import ActorNetwork, polyak_update, sample_action
 
 
 def test_actor_shapes_bounds_and_reparameterized_gradient():
@@ -135,7 +135,7 @@ def test_deterministic_action_is_tanh_mean():
     assert log_prob.shape == (1, 1)
 
 
-def test_soft_update_interpolates_all_parameters():
+def test_polyak_update_interpolates_all_parameters():
     online = QNetwork(3, 2, [8])
     target = QNetwork(3, 2, [8])
     for parameter in online.parameters():
@@ -143,16 +143,16 @@ def test_soft_update_interpolates_all_parameters():
     for parameter in target.parameters():
         parameter.data.zero_()
 
-    soft_update(target, online, tau=0.25)
+    polyak_update(target, online, tau=0.25)
 
     assert all(torch.allclose(p, torch.full_like(p, 0.25)) for p in target.parameters())
 
 
 @pytest.mark.parametrize("tau", [-0.01, 1.01])
-def test_soft_update_rejects_invalid_tau(tau):
+def test_polyak_update_rejects_invalid_tau(tau):
     network = QNetwork(3, 2, [8])
     with pytest.raises(ValueError, match="tau"):
-        soft_update(network, network, tau)
+        polyak_update(network, network, tau)
 ```
 
 - [ ] **Step 2: Run the focused tests**
@@ -164,7 +164,7 @@ Expected: the invalid-`tau` cases fail until validation is added.
 - [ ] **Step 3: Validate Polyak averaging and remove `.data` use**
 
 ```python
-def soft_update(target_net: nn.Module, online_net: nn.Module, tau: float) -> None:
+def polyak_update(target_net: nn.Module, online_net: nn.Module, tau: float) -> None:
     if not 0.0 <= tau <= 1.0:
         raise ValueError("tau must be between 0 and 1")
     with torch.no_grad():

@@ -1,4 +1,4 @@
-"""Prioritized replay buffer implementation."""
+"""Prioritised replay buffer kept separate from the uniform SAC workflow."""
 
 import numpy as np
 import torch
@@ -8,7 +8,9 @@ from .replay_buffer_interface import IPriorityReplayBuffer
 from .replay_sample import ReplaySample
 
 
-class PrioritizedReplayBuffer(ReplayBufferBase, IPriorityReplayBuffer):
+class PrioritisedReplayBuffer(ReplayBufferBase, IPriorityReplayBuffer):
+    """Replay buffer that samples transitions in proportion to TD error."""
+
     def __init__(
         self,
         env,
@@ -17,6 +19,7 @@ class PrioritizedReplayBuffer(ReplayBufferBase, IPriorityReplayBuffer):
         rng: np.random.Generator | None = None,
         device: torch.device | str | None = None,
     ):
+        """Initialise replay storage and per-transition error priorities."""
         super().__init__(env, capacity, rng, device)
         self._epsilon = epsilon
         self._errors = np.empty(
@@ -25,17 +28,16 @@ class PrioritizedReplayBuffer(ReplayBufferBase, IPriorityReplayBuffer):
         )
 
     def _prev_top(self) -> int:
-        """Returns the previous write pointer."""
+        """Return the previous write pointer."""
 
-        # Move backwards with modulo operator to obtain the previous write pointer.
-        # Used to perform additional inserts following a preemptive increment.
+        # Move backwards after the base buffer's pre-emptive pointer increment
+        # so the error is stored beside the transition just written.
         return (self._pointer_top - 1) % self._capacity
 
     def _batch_indices(self, batch_size):
-        # Each index is sampled relative to probability with
-        # no replacement so high priority experiences are not
-        # repeated sampled.
-        # # NumPy requires the sampling-probability array to be 1D (jb)
+        """Draw priority-weighted indices without replacement."""
+        # NumPy requires a one-dimensional probability vector. Clamping keeps
+        # zero-error transitions eligible and prevents a zero denominator.
         priorities = self._errors[: self._buffer_size].reshape(-1)
         priorities = np.maximum(priorities, self._epsilon)
         probabilities = priorities / priorities.sum()
@@ -60,7 +62,7 @@ class PrioritizedReplayBuffer(ReplayBufferBase, IPriorityReplayBuffer):
             next_obs: Observation reached after applying ``action``.
             terminated: Gymnasium termination flag. This must not include the
                 separate time-limit ``truncated`` flag.
-            error: TD error used for prioritized sampling.
+            error: TD error used for prioritised sampling.
 
         Raises:
             ValueError: If an observation or action has the wrong number of
@@ -85,7 +87,7 @@ class PrioritizedReplayBuffer(ReplayBufferBase, IPriorityReplayBuffer):
             A ``ReplaySample`` containing the transition batch, sampled buffer
             indices and unit importance-sampling weights. Returning this
             metadata keeps the training-loop interface compatible with a
-            future prioritized replay implementation.
+            future prioritised replay implementation.
 
         Remarks:
             Priorities need to be updated following reduction of error after

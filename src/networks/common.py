@@ -70,6 +70,7 @@ class QNetwork(nn.Module):
         hidden_dims: list[int],
         activation: str = "relu",
     ) -> None:
+        """Build the critic MLP after validating all feature dimensions."""
         super().__init__()
 
         # Validate the architecture before constructing any PyTorch layers.
