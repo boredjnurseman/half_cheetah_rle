@@ -1,4 +1,4 @@
-"""Deterministic policy evaluation shared by training and CLI workflows."""
+"""Deterministic policy evaluation shared by SAC entry points."""
 
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -26,7 +26,7 @@ def evaluate_policy(
     episodes: int,
     seed: int,
 ) -> EvaluationResult:
-    """Evaluate a rollout callable with a distinct deterministic seed per episode."""
+    """Evaluate a rollout callable with a distinct seed per episode."""
     if episodes <= 0:
         raise ValueError("episodes must be positive")
 
@@ -55,18 +55,23 @@ def evaluate_actor(
         """Run and close one complete evaluation episode."""
         env = make_env(env_id, episode_seed, **env_kwargs)
         try:
-            obs, _ = env.reset(seed=episode_seed)
+            observation, _ = env.reset(seed=episode_seed)
             episode_return = 0.0
             while True:
-                obs_tensor = torch.as_tensor(
-                    obs, dtype=torch.float32, device=target_device
+                observation_tensor = torch.as_tensor(
+                    observation,
+                    dtype=torch.float32,
+                    device=target_device,
                 ).reshape(1, -1)
                 with torch.no_grad():
-                    mean, _ = actor(obs_tensor)
+                    mean, _ = actor(observation_tensor)
                     normalised_action = torch.tanh(mean).squeeze(0).cpu().numpy()
-
-                env_action = scale_action(normalised_action, action_low, action_high)
-                obs, reward, terminated, truncated, _ = env.step(env_action)
+                env_action = scale_action(
+                    normalised_action,
+                    action_low,
+                    action_high,
+                )
+                observation, reward, terminated, truncated, _ = env.step(env_action)
                 episode_return += float(reward)
 
                 # Time-limit truncation ends a rollout but is not an MDP terminal

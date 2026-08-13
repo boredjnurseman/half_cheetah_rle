@@ -1,6 +1,7 @@
-"""Load and validate YAML configuration for SAC training workflows."""
+"""Load and validate YAML configuration for SAC experiment workflows."""
 
 from dataclasses import dataclass
+from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
@@ -9,13 +10,13 @@ import yaml
 
 @dataclass(frozen=True)
 class TrainingConfig:
-    """Immutable, flattened configuration consumed by training scripts."""
+    """Validated experiment settings consumed by SAC entry points."""
 
     env_id: str
     seed: int
     env_kwargs: dict[str, Any]
     cuda: bool
-    hidden_dims: list[int]
+    hidden_dims: tuple[int, ...]
     activation: str
     actor_lr: float
     critic_lr: float
@@ -31,9 +32,33 @@ class TrainingConfig:
     log_interval: int
     evaluation_interval: int
     evaluation_episodes: int
-    checkpoint_path: Path
-    csv_path: Path
-    tensorboard_dir: Path
+    milestone_steps: tuple[int, ...]
+    artifact_root: Path
+
+    @property
+    def run_dir(self) -> Path:
+        """Return the environment run directory derived from the seed."""
+        return self.artifact_root / f"seed-{self.seed}"
+
+    @property
+    def best_checkpoint_path(self) -> Path:
+        """Return the selected-policy checkpoint path for this seed."""
+        return self.run_dir / "checkpoints" / "best.pt"
+
+    @property
+    def milestone_checkpoint_dir(self) -> Path:
+        """Return the policy-milestone directory for this seed."""
+        return self.run_dir / "checkpoints" / "milestones"
+
+    @property
+    def csv_path(self) -> Path:
+        """Return the long-form metric path for this seed."""
+        return self.run_dir / "metrics" / "training.csv"
+
+    @property
+    def tensorboard_dir(self) -> Path:
+        """Return the TensorBoard log directory for this seed."""
+        return self.run_dir / "tensorboard"
 
 
 def load_training_config(path: str | Path) -> TrainingConfig:
@@ -51,13 +76,14 @@ def load_training_config(path: str | Path) -> TrainingConfig:
         optimiser = raw["optimiser"]
         sac = raw["sac"]
         training = raw["training"]
+        evaluation = raw["evaluation"]
         artifacts = raw["artifacts"]
         config = TrainingConfig(
             env_id=str(raw["env_id"]),
             seed=int(raw["seed"]),
             env_kwargs=dict(raw["env_kwargs"]),
             cuda=bool(raw["cuda"]),
-            hidden_dims=[int(width) for width in model["hidden_dims"]],
+            hidden_dims=tuple(int(width) for width in model["hidden_dims"]),
             activation=str(model["activation"]),
             actor_lr=float(optimiser["actor_lr"]),
             critic_lr=float(optimiser["critic_lr"]),
@@ -71,11 +97,10 @@ def load_training_config(path: str | Path) -> TrainingConfig:
             total_steps=int(training["total_steps"]),
             update_every=int(training["update_every"]),
             log_interval=int(training["log_interval"]),
-            evaluation_interval=int(training["evaluation_interval"]),
-            evaluation_episodes=int(training["evaluation_episodes"]),
-            checkpoint_path=Path(artifacts["checkpoint_path"]),
-            csv_path=Path(artifacts["csv_path"]),
-            tensorboard_dir=Path(artifacts["tensorboard_dir"]),
+            evaluation_interval=int(evaluation["interval"]),
+            evaluation_episodes=int(evaluation["episodes"]),
+            milestone_steps=tuple(int(step) for step in training["milestone_steps"]),
+            artifact_root=Path(artifacts["root"]),
         )
     except (KeyError, TypeError, ValueError) as error:
         raise ValueError(f"invalid training configuration: {error}") from error
@@ -109,8 +134,20 @@ def _validate_training_config(config: TrainingConfig) -> None:
         config.evaluation_episodes,
     )
     if any(value <= 0 for value in positive_counts):
-        raise ValueError("training counts must be positive")
+        raise ValueError("training and evaluation counts must be positive")
     if config.warmup_steps < 0:
         raise ValueError("warmup_steps must be non-negative")
     if config.batch_size > config.replay_capacity:
         raise ValueError("batch_size must not exceed replay_capacity")
+
+    milestones = config.milestone_steps
+    if (
+        not milestones
+        or milestones[0] != 0
+        or any(left >= right for left, right in pairwise(milestones))
+        or milestones[-1] > config.total_steps
+    ):
+        raise ValueError(
+            "milestone_steps must begin at zero, increase uniquely, and not "
+            "exceed total_steps"
+        )

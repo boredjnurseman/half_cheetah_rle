@@ -4,7 +4,7 @@ import argparse
 import sys
 from pathlib import Path
 
-# Direct script execution adds ``scripts/`` rather than the project root to
+# Direct script execution adds ``scripts/`` rather than the repository root to
 # Python's import path. Add the root so the documented command can import src.
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
@@ -22,10 +22,9 @@ def evaluate_checkpoint(
     seed: int,
     device: torch.device | str = "cpu",
 ) -> EvaluationResult:
-    """Load a selected actor and evaluate it for complete seeded episodes."""
+    """Load one actor and evaluate it for complete deterministically seeded episodes."""
     if episodes <= 0:
         raise ValueError("episodes must be positive")
-
     policy = load_policy_checkpoint(path, device)
     return evaluate_actor(
         policy.actor,
@@ -57,8 +56,6 @@ def main() -> int:
     )
     print(f"returns={result.returns}")
     print(f"mean_return={result.mean_return:.3f} std_return={result.std_return:.3f}")
-
-    # A threshold makes this command suitable for a local acceptance gate.
     return int(args.threshold is not None and result.mean_return < args.threshold)
 
 

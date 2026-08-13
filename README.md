@@ -18,44 +18,88 @@ uv run python --version
 For example:
 
 ```bash
-uv run python scripts/train.py --config configs/smoke_test.yaml
-uv run tensorboard --logdir logs/tensorboard
+uv run python scripts/sac_train.py --config configs/sac_smoke_test.yaml
 uv run ruff check .
 ```
 
-## Pendulum SAC MVP
+## SAC experiments
 
-The MVP trains Soft Actor-Critic on `Pendulum-v1` with uniform replay. The
-smoke preset is a short wiring check; it does not demonstrate learning:
+The SAC scripts are environment-agnostic: YAML presets select Pendulum or
+HalfCheetah, hyperparameters, evaluation schedules, milestones, and artifact
+roots. Training uses stochastic actions; evaluation and videos use the
+deterministic `tanh(mu)` action from the same learned stochastic policy.
+
+Run the inexpensive wiring check with:
 
 ```bash
-uv run python scripts/train.py --config configs/smoke_test.yaml
+uv run python scripts/sac_train.py --config configs/sac_smoke_test.yaml
 ```
 
 Codex does not run the following four expensive commands. Run them locally
-from the repository root when you are ready to train and assess the full MVP:
+from the repository root for the full HalfCheetah experiment:
 
 ```bash
-# Full training — user runs locally
-uv run python scripts/train.py --config configs/sac.yaml
+# Full HalfCheetah training — user runs locally
+uv run python scripts/sac_train.py --config configs/sac_half_cheetah.yaml
 
-# Monitor the full run — user runs locally
-uv run tensorboard --logdir outputs/tensorboard/pendulum
+# Monitor training — user runs locally
+uv run tensorboard \
+  --logdir outputs/experiments/half-cheetah/seed-500336/tensorboard
 
-# Five deterministic episodes and the agreed success threshold — user runs locally
-uv run python scripts/evaluate.py \
-  --checkpoint outputs/checkpoints/pendulum/best.pt \
-  --episodes 5 \
-  --threshold -250
+# Evaluate the selected policy — user runs locally
+uv run python scripts/sac_eval.py \
+  --checkpoint outputs/experiments/half-cheetah/seed-500336/checkpoints/best.pt \
+  --episodes 5
 
-# Deterministic MP4 — user runs locally
-uv run python scripts/visualise.py \
-  --checkpoint outputs/checkpoints/pendulum/best.pt \
-  --output outputs/videos/pendulum-best.mp4
+# Encode all six milestone videos — user runs locally
+uv run python scripts/sac_visualise.py \
+  --checkpoint-dir outputs/experiments/half-cheetah/seed-500336/checkpoints/milestones \
+  --output-dir outputs/videos/half-cheetah/seed-500336
 ```
 
-Training writes long-form CSV and TensorBoard metrics and retains only the
-actor checkpoint with the best periodic deterministic evaluation return.
+The milestone directory contains deterministic actor snapshots from steps 0,
+20,000, 40,000, 60,000, 80,000, and 100,000. The visualiser gives every
+checkpoint the same environment seed, making policy progress easier to compare.
+The seed is derived into every artifact directory from the YAML `seed` value,
+so different runs cannot silently overwrite each other.
+
+### SAC hyperparameter provenance
+
+The HalfCheetah preset uses the common SAC settings reported by Haarnoja et al.
+(2018a), rather than claiming that the complete experiment reproduces the
+paper. The implementation also uses the later automatic entropy-temperature
+formulation from Haarnoja et al. (2018b). Settings introduced for this project
+are identified separately below.
+
+| Setting | Value | Provenance |
+| --- | --- | --- |
+| Optimiser | Adam | Haarnoja et al. (2018a), supplementary Table 1 |
+| Actor and critic learning rates | `3e-4` | Haarnoja et al. (2018a), supplementary Table 1 |
+| Discount, γ | `0.99` | Haarnoja et al. (2018a), supplementary Table 1 |
+| Replay capacity | `1,000,000` | Haarnoja et al. (2018a), supplementary Table 1 |
+| Hidden architecture | Two layers of 256 units | Haarnoja et al. (2018a), supplementary Table 1 |
+| Activation | ReLU | Haarnoja et al. (2018a), supplementary Table 1 |
+| Batch size | `256` | Haarnoja et al. (2018a), supplementary Table 1 |
+| Polyak coefficient, τ | `0.005` | Haarnoja et al. (2018a), supplementary Table 1 |
+| Target-update interval | Every step | Haarnoja et al. (2018a), supplementary Table 1 |
+| Gradient updates | One per environment step after warm-up | Haarnoja et al. (2018a) for update frequency; project choice for warm-up |
+| Entropy temperature | Learned automatically with target entropy `-action_dim` | Automatic-temperature formulation from Haarnoja et al. (2018b) |
+| Temperature learning rate | `3e-4` | Project choice matching the actor and critic learning rate |
+| Initial temperature, α | `0.2` | Project initialisation choice; α is subsequently learned |
+| Environment | `HalfCheetah-v5` | Project choice using the current Gymnasium environment; the 2018 paper evaluated `HalfCheetah-v1` |
+| Random seed | `500336` | Project experiment seed |
+| Compute device | CPU (`cuda: false`) | Project runtime choice for the local Mac |
+| Replay warm-up | `10,000` steps | Project experiment choice |
+| Training budget | `100,000` environment steps | Project MVP compute budget, not the paper's training horizon |
+| Logging | Every 100 steps | Project monitoring choice |
+| Evaluation | Five episodes every 5,000 steps | Project evaluation choice |
+| Policy milestones | 0, 20k, 40k, 60k, 80k, and 100k | Project comparison-video schedule |
+| Artifact root | `outputs/experiments/half-cheetah` | Project output-layout choice |
+
+References:
+
+- Haarnoja, Zhou, Abbeel, and Levine (2018a), [*Soft Actor-Critic: Off-Policy Maximum Entropy Deep Reinforcement Learning with a Stochastic Actor*](https://arxiv.org/abs/1801.01290), arXiv:1801.01290. The exact shared settings are listed in the [supplementary hyperparameter table](https://proceedings.mlr.press/v80/haarnoja18b/haarnoja18b-supp.pdf).
+- Haarnoja et al. (2018b), [*Soft Actor-Critic Algorithms and Applications*](https://arxiv.org/abs/1812.05905), arXiv:1812.05905.
 
 To activate the environment manually:
 
@@ -76,7 +120,8 @@ Running `uv sync` installs the following project dependencies automatically.
 | Package | Purpose |
 | --- | --- |
 | `torch` | Tensors, neural networks, probability distributions, automatic differentiation, and optimisers |
-| `gymnasium[mujoco]` | Gymnasium, MuJoCo, `Pendulum-v1`, and `HalfCheetah-v5` |
+| `gymnasium[classic-control,mujoco]` | Gymnasium environments, Pendulum rendering, and MuJoCo simulation and rendering |
+| `pygame-ce` | RGB rendering for classic-control environments such as `Pendulum-v1` |
 | `numpy` | Numerical arrays, observations, actions, replay data, and analysis |
 | `pyyaml` | Loading YAML experiment configuration |
 

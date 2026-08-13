@@ -28,16 +28,18 @@ class PrioritisedReplayBuffer(ReplayBufferBase, IPriorityReplayBuffer):
         )
 
     def _prev_top(self) -> int:
-        """Return the previous write pointer."""
+        """Returns the previous write pointer."""
 
-        # Move backwards after the base buffer's pre-emptive pointer increment
-        # so the error is stored beside the transition just written.
+        # Move backwards with modulo operator to obtain the previous write pointer.
+        # Used to perform additional inserts following a preemptive increment.
         return (self._pointer_top - 1) % self._capacity
 
     def _batch_indices(self, batch_size):
         """Draw priority-weighted indices without replacement."""
-        # NumPy requires a one-dimensional probability vector. Clamping keeps
-        # zero-error transitions eligible and prevents a zero denominator.
+        # Each index is sampled relative to probability with
+        # no replacement so high priority experiences are not
+        # repeated sampled.
+        # # NumPy requires the sampling-probability array to be 1D (jb)
         priorities = self._errors[: self._buffer_size].reshape(-1)
         priorities = np.maximum(priorities, self._epsilon)
         probabilities = priorities / priorities.sum()

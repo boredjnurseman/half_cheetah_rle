@@ -1,4 +1,4 @@
-env_id: "Pendulum-v1"
+env_id: "HalfCheetah-v5"
 seed: 500336
 env_kwargs: {}
 cuda: false
@@ -6,15 +6,12 @@ model: {hidden_dims: [256, 256], activation: "relu"}
 optimiser: {actor_lr: 0.0003, critic_lr: 0.0003, alpha_lr: 0.0003}
 sac: {gamma: 0.99, tau: 0.005, initial_alpha: 0.2}
 training:
-  replay_capacity: 100000
+  replay_capacity: 1000000
   batch_size: 256
-  warmup_steps: 1000
+  warmup_steps: 10000
   total_steps: 100000
   update_every: 1
   log_interval: 100
-  evaluation_interval: 5000
-  evaluation_episodes: 5
-artifacts:
-  checkpoint_path: "outputs/checkpoints/pendulum/best.pt"
-  csv_path: "outputs/metrics/pendulum/training.csv"
-  tensorboard_dir: "outputs/tensorboard/pendulum"
+  milestone_steps: [0, 20000, 40000, 60000, 80000, 100000]
+evaluation: {interval: 5000, episodes: 5}
+artifacts: {root: "outputs/experiments/half-cheetah"}

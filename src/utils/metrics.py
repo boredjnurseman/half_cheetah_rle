@@ -54,8 +54,6 @@ class MetricsWriter:
                 }
             )
             self._tensorboard.add_scalar(f"{category}/{metric}", scalar, step)
-
-        # Flush eagerly so progress survives an interrupted long local run.
         self._file.flush()
 
     def close(self) -> None:

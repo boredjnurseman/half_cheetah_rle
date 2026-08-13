@@ -63,8 +63,8 @@ class SACAgent:
         self.device = torch.device(device)
         self.gamma = gamma
         self.tau = tau
-        # The common SAC default asks for roughly one nat of entropy per
-        # action dimension, while still permitting an explicit override.
+        # The standard SAC target asks for roughly one nat of entropy per
+        # action dimension while permitting an explicit experiment override.
         self.target_entropy = (
             -float(action_dim) if target_entropy is None else target_entropy
         )
