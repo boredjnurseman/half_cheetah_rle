@@ -29,14 +29,13 @@ HalfCheetah, hyperparameters, evaluation schedules, milestones, and artifact
 roots. Training uses stochastic actions; evaluation and videos use the
 deterministic `tanh(mu)` action from the same learned stochastic policy.
 
-Run the inexpensive wiring check with:
+Run the wiring check with:
 
 ```bash
 uv run python scripts/sac_train.py --config configs/sac_smoke_test.yaml
 ```
 
-Codex does not run the following four expensive commands. Run them locally
-from the repository root for the full HalfCheetah experiment:
+Run the following commands locally from the repository root for the full HalfCheetah experiment:
 
 ```bash
 # Full HalfCheetah training — user runs locally
@@ -66,8 +65,7 @@ so different runs cannot silently overwrite each other.
 ### SAC hyperparameter provenance
 
 The HalfCheetah preset uses the common SAC settings reported by Haarnoja et al.
-(2018a), rather than claiming that the complete experiment reproduces the
-paper. The implementation also uses the later automatic entropy-temperature
+(2018a). The implementation also uses the later automatic entropy-temperature
 formulation from Haarnoja et al. (2018b). Settings introduced for this project
 are identified separately below.
 
