@@ -1,16 +1,45 @@
-"""Serialise and reconstruct evaluation-only SAC policy checkpoints."""
+"""Serialise and reconstruct evaluation-only policy checkpoints.
+
+Checkpoints are tagged with an ``algorithm`` field so a shared save/load
+pipeline can serve multiple actor-critic implementations. Only SAC is
+implemented today; the DDPG branch in `load_policy_checkpoint` is the
+intended extension point once its actor network exists.
+"""
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 import numpy as np
 import torch
 from numpy.typing import ArrayLike
 
-from src.agents.sac_agent import SACAgent
 from src.networks.sac import ActorNetwork
 from src.utils.config import TrainingConfig
+
+# insert DDPG imports
+
+class ActorModule(Protocol):
+    """Structural contract for an algorithm's actor network.
+
+    Matches the architecture-description attributes every network built on
+    `src/networks/common.py`'s conventions already carries (see QNetwork,
+    ActorNetwork) — any algorithm's actor satisfies this without
+    `save_policy_checkpoint` needing to import that algorithm's module.
+    """
+
+    obs_dim: int
+    action_dim: int
+    hidden_dims: tuple[int, ...]
+    activation_name: str
+
+    def state_dict(self) -> dict[str, Any]: ...
+
+
+class HasActor(Protocol):
+    """Structural contract for `save_policy_checkpoint`'s ``agent`` parameter."""
+
+    actor: ActorModule
 
 
 @dataclass(frozen=True)
@@ -18,6 +47,7 @@ class LoadedPolicy:
     """Reconstructed actor and metadata required for deterministic rollouts."""
 
     actor: ActorNetwork
+    algorithm: str
     env_id: str
     env_kwargs: dict[str, Any]
     action_low: np.ndarray
@@ -27,7 +57,12 @@ class LoadedPolicy:
     device: torch.device
 
     def select_action(self, obs: ArrayLike) -> np.ndarray:
-        """Return the actor's deterministic normalised action for one observation."""
+        """Return the actor's deterministic normalised action for one observation.
+
+        SAC-specific: assumes a Gaussian policy head returning ``(mean,
+        log_std)``. Will need to branch on ``self.algorithm`` once a
+        non-Gaussian (e.g. DDPG) actor can reach this method.
+        """
         obs_tensor = torch.as_tensor(
             obs, dtype=torch.float32, device=self.device
         ).reshape(1, -1)
@@ -37,14 +72,22 @@ class LoadedPolicy:
         return action.squeeze(0).cpu().numpy()
 
 
+def milestone_checkpoint_path(directory: str | Path, step: int) -> Path:
+    """Return a zero-padded milestone checkpoint path."""
+    if step < 0:
+        raise ValueError("step must be non-negative")
+    return Path(directory) / f"step-{step:06d}.pt"
+
+
 def save_policy_checkpoint(
     path: str | Path,
-    agent: SACAgent,
+    agent: HasActor,
     config: TrainingConfig,
     action_low: ArrayLike,
     action_high: ArrayLike,
     step: int,
     mean_return: float,
+    algorithm: str = "sac",
 ) -> None:
     """Save the selected actor and evaluation metadata, excluding training state."""
     destination = Path(path)
@@ -54,6 +97,7 @@ def save_policy_checkpoint(
     # weights-only loader can reconstruct the checkpoint safely.
     payload = {
         "format_version": 1,
+        "algorithm": algorithm,
         "actor_state_dict": agent.actor.state_dict(),
         "obs_dim": agent.actor.obs_dim,
         "action_dim": agent.actor.action_dim,
@@ -84,16 +128,28 @@ def load_policy_checkpoint(
         raise ValueError("Unsupported checkpoint format")
 
     try:
-        actor = ActorNetwork(
-            int(payload["obs_dim"]),
-            int(payload["action_dim"]),
-            [int(width) for width in payload["hidden_dims"]],
-            activation=str(payload["activation"]),
-        ).to(target_device)
-        actor.load_state_dict(payload["actor_state_dict"])
+        algorithm = str(payload["algorithm"])
+
+        if algorithm == "sac":
+            actor = ActorNetwork(
+                int(payload["obs_dim"]),
+                int(payload["action_dim"]),
+                [int(width) for width in payload["hidden_dims"]],
+                activation=str(payload["activation"]),
+            ).to(target_device)
+            actor.load_state_dict(payload["actor_state_dict"])
+        elif algorithm == "ddpg":
+            # TODO(ddpg): reconstruct the DDPG actor here
+            raise NotImplementedError(
+                "DDPG checkpoint loading is not implemented yet."
+            )
+        else:
+            raise ValueError(f"Unknown checkpoint algorithm: {algorithm!r}")
+
         actor.eval()
         return LoadedPolicy(
             actor=actor,
+            algorithm=algorithm,
             env_id=str(payload["env_id"]),
             env_kwargs=dict(payload["env_kwargs"]),
             action_low=payload["action_low"].cpu().numpy(),

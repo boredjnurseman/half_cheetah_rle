@@ -10,9 +10,10 @@ from torch import nn
 # Keeping the classes uninstantiated allows every hidden layer to receive its
 # own activation module.
 _ACTIVATIONS: dict[str, Callable[[], nn.Module]] = {
-    "relu": nn.ReLU,
-    "gelu": nn.GELU,
-    "silu": nn.SiLU,
+    "relu": nn.ReLU, # non-smooth, unbounded
+    "silu": nn.SiLU, # smooth, unbounded
+    "hardtanh": nn.Hardtanh, # non-smooth, bounded
+    "tanh": nn.Tanh, # smooth, bounded
 }
 
 

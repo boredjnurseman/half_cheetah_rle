@@ -31,6 +31,7 @@ class SACUpdateResult(NamedTuple):
     actor_loss: float
     temperature_loss: float
     alpha: float
+    priority_errors: torch.Tensor
 
 
 class SACAgent:
@@ -52,7 +53,14 @@ class SACAgent:
         *,
         activation: str = "relu",
     ) -> None:
-        """Build the policy, twin critics, targets, and entropy temperature."""
+        """Build the policy, twin critics, targets, and entropy temperature.
+
+        gamma (γ): discount coefficient — self.gamma
+        tau (τ): Polyak coefficient — self.tau
+        initial_alpha (α_0): starting entropy-temperature, before the
+            log-transform that produces self.log_alpha (log α).
+        target_entropy (H_target): defaults to -action_dim; self.target_entropy.
+        """
         if initial_alpha <= 0.0:
             raise ValueError("initial_alpha must be positive.")
         if not 0.0 <= gamma <= 1.0:
@@ -63,18 +71,23 @@ class SACAgent:
         self.device = torch.device(device)
         self.gamma = gamma
         self.tau = tau
+
         # The standard SAC target asks for roughly one nat of entropy per
         # action dimension while permitting an explicit experiment override.
         self.target_entropy = (
             -float(action_dim) if target_entropy is None else target_entropy
         )
 
+        # self.actor (π_w): the trained policy. self.q1, self.q2 (θ_1, θ_2):
+        # the twin online critics.
         self.actor = ActorNetwork(
             obs_dim, action_dim, hidden_dims, activation=activation
         ).to(self.device)
         self.q1 = QNetwork(obs_dim, action_dim, hidden_dims, activation).to(self.device)
         self.q2 = QNetwork(obs_dim, action_dim, hidden_dims, activation).to(self.device)
-        # Target critics begin as exact frozen copies of their online partners.
+
+        # self.target_q1, self.target_q2 (θ_targ_1, θ_targ_2):
+        # θ_targ_i ← θ_i (copied targets; no optimiser steps).
         self.target_q1 = deepcopy(self.q1).requires_grad_(False)
         self.target_q2 = deepcopy(self.q2).requires_grad_(False)
 
@@ -82,7 +95,9 @@ class SACAgent:
         self.critic_optimiser = optim.Adam(
             [*self.q1.parameters(), *self.q2.parameters()], lr=critic_lr
         )
-        # Optimising log(alpha) keeps the learned temperature strictly positive.
+
+        # self.log_alpha (log α): optimising in log-space keeps
+        # α = exp(log α) (self.alpha, below) strictly positive.
         self.log_alpha = torch.tensor(
             log(initial_alpha),
             dtype=torch.float32,
@@ -93,11 +108,14 @@ class SACAgent:
 
     @property
     def alpha(self) -> torch.Tensor:
-        """Return the positive entropy-temperature parameter."""
+        """Return α = exp(log α)."""
         return self.log_alpha.exp()
 
     def select_action(self, obs: ArrayLike, deterministic: bool = False) -> np.ndarray:
-        """Select one action for a flattened observation."""
+        """Return a = A_w^env(s, Ξ), Ξ~N(0,I) (Ξ=0 when deterministic).
+
+        obs (s): one flattened observation. self.actor is π_w.
+        """
         obs_tensor = torch.as_tensor(
             obs, dtype=torch.float32, device=self.device
         ).reshape(1, -1)
@@ -107,10 +125,18 @@ class SACAgent:
             )
         return action.squeeze(0).cpu().numpy()
 
-    def update(self, batch: Batch) -> SACUpdateResult:
-        """Perform one critic, actor, temperature, and target-network update."""
-        batch = Batch(*(tensor.to(self.device) for tensor in batch))
+    def update(self, batch: Batch, weights: torch.Tensor) -> SACUpdateResult:
+        """Perform one critic, actor, temperature, and target-network update.
 
+        batch (S,A,R,S',T): one sampled transition batch (see `Batch`).
+        weights (ω_j): importance-sampling weights attached to `batch` by
+            whichever replay buffer produced it — all ones under uniform
+            replay, the real correction under prioritised replay.
+        """
+        batch = Batch(*(tensor.to(self.device) for tensor in batch))
+        weights = weights.to(self.device)
+
+        # Y_j = R_{j+1} + γ(1-T_j)·G'_j, using frozen target critics.
         td_target = compute_td_target(
             self.actor,
             self.target_q1,
@@ -119,8 +145,9 @@ class SACAgent:
             self.gamma,
             self.alpha.detach(),
         )
-        critic_loss, q1_loss, q2_loss = compute_critic_loss(
-            self.q1, self.q2, batch, td_target
+        # L_i = mean(ω_j · e_{i,j}²), i ∈ {1,2}.
+        critic_loss, q1_loss, q2_loss, priority_errors = compute_critic_loss(
+            self.q1, self.q2, batch, td_target, weights
         )
 
         self.critic_optimiser.zero_grad(set_to_none=True)
@@ -132,6 +159,7 @@ class SACAgent:
         for parameter in (*self.q1.parameters(), *self.q2.parameters()):
             parameter.requires_grad_(False)
         try:
+            # L_actor = mean(α log π(A|S) - min_i Q_i(S,A)).
             actor_loss, log_prob = compute_actor_loss(
                 self.actor, self.q1, self.q2, batch.obs, self.alpha
             )
@@ -142,6 +170,7 @@ class SACAgent:
             for parameter in (*self.q1.parameters(), *self.q2.parameters()):
                 parameter.requires_grad_(True)
 
+        # Auto-tuned entropy temperature (SAC-v2)
         temperature_loss = compute_temperature_loss(
             self.log_alpha, log_prob, self.target_entropy
         )
@@ -149,6 +178,7 @@ class SACAgent:
         temperature_loss.backward()
         self.temperature_optimiser.step()
 
+        # θ_targ_i ← ρ·θ_targ_i + (1-τ)·θ_i.
         polyak_update(self.target_q1, self.q1, self.tau)
         polyak_update(self.target_q2, self.q2, self.tau)
 
@@ -159,4 +189,5 @@ class SACAgent:
             actor_loss=actor_loss.item(),
             temperature_loss=temperature_loss.item(),
             alpha=self.alpha.item(),
+            priority_errors=priority_errors,
         )

@@ -27,7 +27,9 @@ from src.utils.checkpoints import (
 from src.utils.config import TrainingConfig, load_training_config
 from src.utils.evaluation import EvaluationResult, evaluate_actor
 from src.utils.metrics import MetricsWriter
+from src.utils.prioritised_replay_buffer import PrioritisedReplayBuffer
 from src.utils.replay_buffer import ReplayBuffer
+from src.utils.replay_buffer_base import ReplayBufferBase
 from src.utils.seeding import derive_component_seeds, seed_global_generators
 
 
@@ -126,18 +128,43 @@ def train(config: TrainingConfig) -> TrainingResult:
         device=device,
         activation=config.activation,
     )
-    replay = ReplayBuffer(
-        env,
-        config.replay_capacity,
-        rng=np.random.default_rng(seeds.replay),
-        device=device,
+    use_prioritised_replay = config.replay_sampling == "prioritised"
+    replay: ReplayBufferBase = (
+        PrioritisedReplayBuffer(
+            env,
+            config.replay_capacity,
+            rng=np.random.default_rng(seeds.replay),
+            device=device,
+        )
+        if use_prioritised_replay
+        else ReplayBuffer(
+            env,
+            config.replay_capacity,
+            rng=np.random.default_rng(seeds.replay),
+            device=device,
+        )
     )
+
+    def add_transition(obs, action, reward, next_obs, terminated) -> None:
+        """Insert one transition, supplying an initial priority when needed.
+
+        A brand-new transition has no TD error yet — it inserts at the
+        buffer's current max priority so it gets sampled (and evaluated by
+        the critic) soon, rather than starting at the back of the queue.
+        Uniform replay has no notion of priority, so it takes no extra arg.
+        """
+        if use_prioritised_replay:
+            replay.add_sample(
+                obs, action, reward, next_obs, terminated, replay.max_priority
+            )
+        else:
+            replay.add_sample(obs, action, reward, next_obs, terminated)
+
     action_rng = np.random.default_rng(seeds.numpy)
 
     # Evaluation deliberately reuses the same episode seeds at every milestone
     # so policy progress is not confounded by different environment starts.
     evaluation_seed = config.seed
-    best_mean_return = -math.inf
     best_step = 0
     milestone_paths: list[Path] = []
     observation, _ = env.reset(seed=seeds.environment)
@@ -204,7 +231,7 @@ def train(config: TrainingConfig) -> TrainingResult:
                 next_observation, reward, terminated, truncated, _ = env.step(
                     env_action
                 )
-                replay.add_sample(
+                add_transition(
                     observation,
                     normalised_action,
                     reward,
@@ -230,9 +257,12 @@ def train(config: TrainingConfig) -> TrainingResult:
                     and step >= config.warmup_steps
                     and step % config.update_every == 0
                 ):
-                    latest_update = agent.update(
-                        replay.select_batch(config.batch_size).batch
-                    )
+                    sample = replay.select_batch(config.batch_size)
+                    latest_update = agent.update(sample.batch, sample.weights)
+                    if use_prioritised_replay:
+                        replay.update_priorities(
+                            sample.indices, latest_update.priority_errors
+                        )
 
                 if latest_update is not None and step % config.log_interval == 0:
                     _log_update(writer, step, latest_update)

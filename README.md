@@ -75,6 +75,7 @@ are identified separately below.
 | Actor and critic learning rates | `3e-4` | Haarnoja et al. (2018a), supplementary Table 1 |
 | Discount, γ | `0.99` | Haarnoja et al. (2018a), supplementary Table 1 |
 | Replay capacity | `1,000,000` | Haarnoja et al. (2018a), supplementary Table 1 |
+| Replay sampling | Uniform | Project addition; prioritised replay is also available (`replay_sampling: "prioritised"`), using full-correction (β=1) importance-sampling weights |
 | Hidden architecture | Two layers of 256 units | Haarnoja et al. (2018a), supplementary Table 1 |
 | Activation | ReLU | Haarnoja et al. (2018a), supplementary Table 1 |
 | Batch size | `256` | Haarnoja et al. (2018a), supplementary Table 1 |

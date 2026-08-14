@@ -139,8 +139,8 @@ def test_functional_losses_match_sac_objectives():
     """Standalone loss functions must match the documented SAC equations."""
     batch = make_batch(batch_size=2)
     td_target = torch.tensor([[1.0], [2.0]])
-    total, q1_loss, q2_loss = compute_critic_loss(
-        ConstantCritic(0.0), ConstantCritic(1.0), batch, td_target
+    total, q1_loss, q2_loss, priority_errors = compute_critic_loss(
+        ConstantCritic(0.0), ConstantCritic(1.0), batch, td_target, torch.ones(2, 1)
     )
 
     actor = ActorNetwork(obs_dim=3, action_dim=2, hidden_dims=[8])
@@ -202,7 +202,7 @@ def test_agent_selects_bounded_action_and_completes_finite_update():
     agent = SACAgent(obs_dim=3, action_dim=2, hidden_dims=[16, 16])
 
     action = agent.select_action(np.zeros(3, dtype=np.float32))
-    result = agent.update(make_batch())
+    result = agent.update(make_batch(), torch.ones(8, 1))
 
     assert action.shape == (2,)
     assert np.all(np.abs(action) <= 1.0)

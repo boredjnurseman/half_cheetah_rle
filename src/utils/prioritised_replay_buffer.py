@@ -27,6 +27,19 @@ class PrioritisedReplayBuffer(ReplayBufferBase, IPriorityReplayBuffer):
             dtype=np.float32,
         )
 
+    @property
+    def max_priority(self) -> float:
+        """Return the highest stored priority, or 1.0 while still empty.
+
+        New transitions haven't been evaluated by the critic yet, so they
+        have no real TD error. Inserting them at the current max priority
+        guarantees they get sampled (and given a real error) soon, instead
+        of starting at the back of the queue with an arbitrary guess.
+        """
+        if self._buffer_size == 0:
+            return 1.0
+        return float(self._errors[: self._buffer_size].max())
+
     def _prev_top(self) -> int:
         """Returns the previous write pointer."""
 
@@ -39,10 +52,11 @@ class PrioritisedReplayBuffer(ReplayBufferBase, IPriorityReplayBuffer):
         # Each index is sampled relative to probability with
         # no replacement so high priority experiences are not
         # repeated sampled.
-        # # NumPy requires the sampling-probability array to be 1D (jb)
+
+        # NumPy requires the sampling-probability array to be 1D
         priorities = self._errors[: self._buffer_size].reshape(-1)
         priorities = np.maximum(priorities, self._epsilon)
-        probabilities = priorities / priorities.sum()
+        probabilities = priorities / priorities.sum() # P(i)
 
         if batch_size > self._buffer_size:
             raise ValueError(
@@ -52,6 +66,7 @@ class PrioritisedReplayBuffer(ReplayBufferBase, IPriorityReplayBuffer):
         indices = self._rng.choice(
             self._buffer_size, batch_size, replace=False, p=probabilities
         )
+
         return indices
 
     def add_sample(self, obs, action, reward, next_obs, terminated, error):
@@ -76,27 +91,52 @@ class PrioritisedReplayBuffer(ReplayBufferBase, IPriorityReplayBuffer):
         self._errors[index] = abs(error)
 
     def select_batch(self, batch_size) -> ReplaySample:
-        """Sample transitions relative to priority without replacement.
+        """Sample transitions relative to priority and attach corrected
+        importance sampling weights.
 
         TD error is used to represent the priority of a transition.
         Error is converted to relative probability prob(i) = error(i)/sum(errors)
         such that transitions with higher error are more likely to be sampled.
 
-        Args:
-            batch_size: Positive number of transitions to sample.
 
-        Returns:
-            A ``ReplaySample`` containing the transition batch, sampled buffer
-            indices and unit importance-sampling weights. Returning this
-            metadata keeps the training-loop interface compatible with a
-            future prioritised replay implementation.
-
-        Remarks:
-            Priorities need to be updated following reduction of error after
-            parameter update.
-
-        Raises:
-            ValueError: If the buffer is empty or ``batch_size`` is not
-                positive.
         """
-        return super().select_batch(batch_size)
+        sample = super().select_batch(batch_size)
+
+        # Importance sampling formula: (N * P(i)) ^ (-beta)
+        # Original PER paper anneals beta from 0.4 to 1.0 (full correction).
+        # Since PER is simply introduced as an algorithmic variation here,
+        # beta is fixed at 1.0 (full correction).
+        priorities = np.maximum(
+            self._errors[: self._buffer_size].reshape(-1), self._epsilon
+        )
+        probabilities = priorities[sample.indices] / priorities.sum()
+        sampling_weights = 1.0 / (self._buffer_size * probabilities)
+        normalised_weights = sampling_weights / sampling_weights.max()
+
+        weights = torch.as_tensor(
+            normalised_weights, dtype=torch.float32, device=self._device
+        ).reshape(-1, 1)
+
+        return sample._replace(weights=weights)
+
+    def update_priorities(self, indices: np.ndarray, errors: torch.Tensor) -> None:
+        """Refresh stored priorities for previously sampled transitions.
+
+        Call this once per gradient update, after the critic has produced
+        fresh TD errors for the batch `select_batch` just returned. Until
+        this runs, those transitions keep sampling under their old (now
+        stale) priorities from whenever they were last written.
+
+        Args:
+            indices: Buffer positions from a prior `ReplaySample.indices`,
+                identifying which stored transitions to refresh.
+            errors: Fresh per-transition TD errors for those same
+                transitions, in the same order as `indices`.
+
+        """
+        # Detach the tensor from the autograd graph
+        fresh_errors = errors.detach().cpu().numpy()
+
+        # Priorities should reflect the magnitude of the errors
+        # i.e., huge errors from either direction get resampled
+        self._errors[indices] = np.abs(fresh_errors).reshape(-1, 1)

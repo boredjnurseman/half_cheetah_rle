@@ -32,6 +32,7 @@ optimiser: {{actor_lr: 0.0003, critic_lr: 0.0003, alpha_lr: 0.0003}}
 sac: {{gamma: 0.99, tau: 0.005, initial_alpha: 0.2}}
 training:
   replay_capacity: 128
+  replay_sampling: uniform
   batch_size: 8
   warmup_steps: 8
   total_steps: {total_steps}

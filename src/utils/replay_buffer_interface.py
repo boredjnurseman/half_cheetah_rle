@@ -21,3 +21,7 @@ class IPriorityReplayBuffer(IReplayBuffer, ABC):
     @abstractmethod
     def add_sample(self, obs, action, reward, next_obs, terminated, error):
         """Store one transition with its current TD error."""
+
+    @abstractmethod
+    def update_priorities(self, indices, errors):
+        """Overwrite stored priorities for previously sampled transitions."""

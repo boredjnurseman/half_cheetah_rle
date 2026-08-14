@@ -25,6 +25,7 @@ class TrainingConfig:
     tau: float
     initial_alpha: float
     replay_capacity: int
+    replay_sampling: str
     batch_size: int
     warmup_steps: int
     total_steps: int
@@ -92,6 +93,7 @@ def load_training_config(path: str | Path) -> TrainingConfig:
             tau=float(sac["tau"]),
             initial_alpha=float(sac["initial_alpha"]),
             replay_capacity=int(training["replay_capacity"]),
+            replay_sampling=str(training["replay_sampling"]),
             batch_size=int(training["batch_size"]),
             warmup_steps=int(training["warmup_steps"]),
             total_steps=int(training["total_steps"]),
@@ -139,6 +141,8 @@ def _validate_training_config(config: TrainingConfig) -> None:
         raise ValueError("warmup_steps must be non-negative")
     if config.batch_size > config.replay_capacity:
         raise ValueError("batch_size must not exceed replay_capacity")
+    if config.replay_sampling not in ("uniform", "prioritised"):
+        raise ValueError("replay_sampling must be 'uniform' or 'prioritised'")
 
     milestones = config.milestone_steps
     if (
