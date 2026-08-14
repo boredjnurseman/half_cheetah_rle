@@ -51,7 +51,9 @@ def test_half_cheetah_config_defines_six_policy_milestones():
     assert config.env_id == "HalfCheetah-v5"
     assert config.total_steps == 100_000
     assert config.milestone_steps == (0, 20_000, 40_000, 60_000, 80_000, 100_000)
-    assert config.run_dir == Path("outputs/experiments/half-cheetah/seed-500336")
+    assert config.run_dir == Path(
+        "outputs/experiments/half-cheetah/sac_uniform_relu_500336"
+    )
     assert config.best_checkpoint_path == (config.run_dir / "checkpoints" / "best.pt")
 
 

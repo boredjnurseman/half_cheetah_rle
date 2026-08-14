@@ -9,6 +9,29 @@ from typing import Self
 from torch.utils.tensorboard import SummaryWriter
 
 
+def run_already_completed(csv_path: str | Path, total_steps: int) -> bool:
+    """Return whether `csv_path` already has a final-step evaluation row.
+
+    `MetricsWriter` truncates its CSV on open and `save_policy_checkpoint`
+    writes unconditionally, so re-running a finished config would silently
+    overwrite it. A finished run always logs an "evaluation" row at exactly
+    `step == total_steps` (evaluation_due's final-step trigger fires
+    unconditionally, independent of the milestone schedule), so that row's
+    presence is a reliable "did this run reach the end" signal — unlike
+    checking whether a checkpoint file merely exists, which happens after
+    the very first evaluation regardless of whether training later died.
+    """
+    path = Path(csv_path)
+    if not path.is_file():
+        return False
+
+    with path.open(newline="") as handle:
+        return any(
+            row["category"] == "evaluation" and int(row["step"]) == total_steps
+            for row in csv.DictReader(handle)
+        )
+
+
 class MetricsWriter:
     """Own long-form CSV and TensorBoard writers for one training run."""
 

@@ -35,11 +35,15 @@ class TrainingConfig:
     evaluation_episodes: int
     milestone_steps: tuple[int, ...]
     artifact_root: Path
+    # Not a YAML field — the entry-point script stamps this in via
+    # dataclasses.replace() right after loading, since it's inherent to
+    # which script is running, not something a config file should choose.
+    algorithm: str = "sac"
 
     @property
     def run_dir(self) -> Path:
-        """Return the environment run directory derived from the seed."""
-        return self.artifact_root / f"seed-{self.seed}"
+        """Return the run directory naming replay mode, activation, and seed."""
+        return self.artifact_root / run_subdirectory_name(self)
 
     @property
     def best_checkpoint_path(self) -> Path:
@@ -60,6 +64,19 @@ class TrainingConfig:
     def tensorboard_dir(self) -> Path:
         """Return the TensorBoard log directory for this seed."""
         return self.run_dir / "tensorboard"
+
+
+def run_subdirectory_name(config: TrainingConfig) -> str:
+    """Return the per-run directory name: algorithm, replay mode, activation, seed.
+
+    Distinct algorithms (SAC, DDPG, the SB3 baseline), distinct arms of a
+    hyperparameter grid (activation, replay strategy), and distinct seeds
+    must never share a run directory, or one run's checkpoints/metrics
+    would silently overwrite another's — as happened with the plain
+    `seed-{seed}` naming this replaces, and would happen again for two
+    algorithms sharing a HalfCheetah artifact root without this prefix.
+    """
+    return f"{config.algorithm}_{config.replay_sampling}_{config.activation}_{config.seed}"
 
 
 def load_training_config(path: str | Path) -> TrainingConfig:

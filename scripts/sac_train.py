@@ -3,7 +3,7 @@
 import argparse
 import math
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 # A direct script receives ``scripts/`` on its import path. Add the repository
@@ -26,7 +26,7 @@ from src.utils.checkpoints import (
 )
 from src.utils.config import TrainingConfig, load_training_config
 from src.utils.evaluation import EvaluationResult, evaluate_actor
-from src.utils.metrics import MetricsWriter
+from src.utils.metrics import MetricsWriter, run_already_completed
 from src.utils.prioritised_replay_buffer import PrioritisedReplayBuffer
 from src.utils.replay_buffer import ReplayBuffer
 from src.utils.replay_buffer_base import ReplayBufferBase
@@ -202,6 +202,7 @@ def train(config: TrainingConfig) -> TrainingResult:
                 action_high,
                 0,
                 initial_evaluation.mean_return,
+                algorithm=config.algorithm,
             )
             milestone_paths.append(initial_milestone)
             save_policy_checkpoint(
@@ -212,6 +213,7 @@ def train(config: TrainingConfig) -> TrainingResult:
                 action_high,
                 0,
                 initial_evaluation.mean_return,
+                algorithm=config.algorithm,
             )
             best_mean_return = initial_evaluation.mean_return
 
@@ -257,12 +259,17 @@ def train(config: TrainingConfig) -> TrainingResult:
                     and step >= config.warmup_steps
                     and step % config.update_every == 0
                 ):
-                    sample = replay.select_batch(config.batch_size)
-                    latest_update = agent.update(sample.batch, sample.weights)
-                    if use_prioritised_replay:
-                        replay.update_priorities(
-                            sample.indices, latest_update.priority_errors
-                        )
+                    # Pseudocode: "for u=1,...,update_frequency: B <- sample D;
+                    # ...". Each iteration draws its OWN fresh batch and runs
+                    # a full gradient step — update_every batches trained per
+                    # trigger, not one.
+                    for _ in range(config.update_every):
+                        sample = replay.select_batch(config.batch_size)
+                        latest_update = agent.update(sample.batch, sample.weights)
+                        if use_prioritised_replay:
+                            replay.update_priorities(
+                                sample.indices, latest_update.priority_errors
+                            )
 
                 if latest_update is not None and step % config.log_interval == 0:
                     _log_update(writer, step, latest_update)
@@ -299,6 +306,7 @@ def train(config: TrainingConfig) -> TrainingResult:
                         action_high,
                         step,
                         evaluation.mean_return,
+                        algorithm=config.algorithm,
                     )
                     milestone_paths.append(path)
 
@@ -311,6 +319,7 @@ def train(config: TrainingConfig) -> TrainingResult:
                         action_high,
                         step,
                         evaluation.mean_return,
+                        algorithm=config.algorithm,
                     )
                     best_mean_return = evaluation.mean_return
                     best_step = step
@@ -331,9 +340,40 @@ def main() -> None:
         description="Train SAC with uniform replay and policy milestones"
     )
     parser.add_argument("--config", type=Path, required=True)
+    parser.add_argument(
+        "--seed",
+        type=int,
+        default=None,
+        help="Override the config's seed, e.g. for a multi-seed sweep.",
+    )
+    parser.add_argument(
+        "--activation",
+        default=None,
+        help="Override the config's activation (relu, silu, hardtanh, tanh).",
+    )
+    parser.add_argument(
+        "--replay-sampling",
+        choices=("uniform", "prioritised"),
+        default=None,
+        help="Override the config's replay_sampling.",
+    )
     args = parser.parse_args()
 
-    result = train(load_training_config(args.config))
+    config = load_training_config(args.config)
+    overrides: dict[str, object] = {"algorithm": "sac"}
+    if args.seed is not None:
+        overrides["seed"] = args.seed
+    if args.activation is not None:
+        overrides["activation"] = args.activation
+    if args.replay_sampling is not None:
+        overrides["replay_sampling"] = args.replay_sampling
+    config = replace(config, **overrides)
+
+    if run_already_completed(config.csv_path, config.total_steps):
+        print(f"skip: {config.run_dir} already completed")
+        return
+
+    result = train(config)
     print(
         f"best_checkpoint={result.best_checkpoint_path} "
         f"best_step={result.best_step} "

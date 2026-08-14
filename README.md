@@ -35,7 +35,9 @@ Run the wiring check with:
 uv run python scripts/sac_train.py --config configs/sac_smoke_test.yaml
 ```
 
-Run the following commands locally from the repository root for the full HalfCheetah experiment:
+### Single run
+
+Run the following commands locally from the repository root for one HalfCheetah run:
 
 ```bash
 # Full HalfCheetah training — user runs locally
@@ -43,24 +45,110 @@ uv run python scripts/sac_train.py --config configs/sac_half_cheetah.yaml
 
 # Monitor training — user runs locally
 uv run tensorboard \
-  --logdir outputs/experiments/half-cheetah/seed-500336/tensorboard
+  --logdir outputs/experiments/half-cheetah/sac_uniform_relu_500336/tensorboard
 
 # Evaluate the selected policy — user runs locally
 uv run python scripts/sac_eval.py \
-  --checkpoint outputs/experiments/half-cheetah/seed-500336/checkpoints/best.pt \
+  --checkpoint outputs/experiments/half-cheetah/sac_uniform_relu_500336/checkpoints/best.pt \
   --episodes 5
 
 # Encode all six milestone videos — user runs locally
 uv run python scripts/sac_visualise.py \
-  --checkpoint-dir outputs/experiments/half-cheetah/seed-500336/checkpoints/milestones \
-  --output-dir outputs/videos/half-cheetah/seed-500336
+  --checkpoint-dir outputs/experiments/half-cheetah/sac_uniform_relu_500336/checkpoints/milestones \
+  --output-dir outputs/videos/half-cheetah/sac_uniform_relu_500336
+```
+
+### Full ten-seed sweep
+
+`--seed` overrides the YAML's seed on any SAC entry point. The commands below
+iterate the ten canonical run seeds in `EXPERIMENT_SEEDS`
+(`src/utils/seeding.py`) rather than retyping them, so the seed list can
+never drift out of sync between train, evaluate, and visualise:
+
+```bash
+# Train every experiment seed — user runs locally (long-running)
+for seed in $(uv run python -c "from src.utils.seeding import EXPERIMENT_SEEDS; print(*EXPERIMENT_SEEDS)"); do
+  uv run python scripts/sac_train.py --config configs/sac_half_cheetah.yaml --seed $seed
+done
+
+# Monitor every seed together, overlaid in one TensorBoard view — user runs locally
+uv run tensorboard --logdir outputs/experiments/half-cheetah
+
+# Evaluate the selected policy for every seed — user runs locally
+for seed in $(uv run python -c "from src.utils.seeding import EXPERIMENT_SEEDS; print(*EXPERIMENT_SEEDS)"); do
+  uv run python scripts/sac_eval.py \
+    --checkpoint outputs/experiments/half-cheetah/sac_uniform_relu_$seed/checkpoints/best.pt \
+    --episodes 5
+done
+
+# Encode milestone videos for every seed — user runs locally
+for seed in $(uv run python -c "from src.utils.seeding import EXPERIMENT_SEEDS; print(*EXPERIMENT_SEEDS)"); do
+  uv run python scripts/sac_visualise.py \
+    --checkpoint-dir outputs/experiments/half-cheetah/sac_uniform_relu_$seed/checkpoints/milestones \
+    --output-dir outputs/videos/half-cheetah/sac_uniform_relu_$seed
+done
 ```
 
 The milestone directory contains deterministic actor snapshots from steps 0,
 20,000, 40,000, 60,000, 80,000, and 100,000. The visualiser gives every
 checkpoint the same environment seed, making policy progress easier to compare.
-The seed is derived into every artifact directory from the YAML `seed` value,
-so different runs cannot silently overwrite each other.
+Each run directory is named `{algorithm}_{replay_sampling}_{activation}_{seed}`
+(e.g. `sac_uniform_relu_500336`), so different algorithms, replay strategies,
+activations, and seeds all write to distinct artifact directories and never
+silently overwrite each other.
+
+### Full factorial sweep
+
+`--activation` and `--replay-sampling` override the YAML the same way
+`--seed` does. The commands below cover the complete SAC grid — every
+activation (`relu`, `silu`, `hardtanh`, `tanh`) times both replay strategies
+(`uniform`, `prioritised`) times all ten `EXPERIMENT_SEEDS` — 80 runs in
+total. The sweep is safe to interrupt and re-run: a config whose run
+already reached its final evaluation step is detected and skipped rather
+than retrained (see `run_already_completed` in `src/utils/metrics.py`), so
+restarting the same loop after an interruption only trains what's missing.
+
+```bash
+# Train the full grid — user runs locally (long-running; safe to interrupt/resume)
+for activation in relu silu hardtanh tanh; do
+  for replay_sampling in uniform prioritised; do
+    for seed in $(uv run python -c "from src.utils.seeding import EXPERIMENT_SEEDS; print(*EXPERIMENT_SEEDS)"); do
+      uv run python scripts/sac_train.py \
+        --config configs/sac_half_cheetah.yaml \
+        --activation $activation \
+        --replay-sampling $replay_sampling \
+        --seed $seed
+    done
+  done
+done
+
+# Monitor every arm together, overlaid in one TensorBoard view — user runs locally
+uv run tensorboard --logdir outputs/experiments/half-cheetah
+
+# Evaluate the selected policy for every arm — user runs locally
+for activation in relu silu hardtanh tanh; do
+  for replay_sampling in uniform prioritised; do
+    for seed in $(uv run python -c "from src.utils.seeding import EXPERIMENT_SEEDS; print(*EXPERIMENT_SEEDS)"); do
+      uv run python scripts/sac_eval.py \
+        --checkpoint "outputs/experiments/half-cheetah/sac_${replay_sampling}_${activation}_${seed}/checkpoints/best.pt" \
+        --episodes 5
+    done
+  done
+done
+
+# Encode milestone videos for every arm — user runs locally
+# (480 videos total across the full grid; consider running this per-arm
+# rather than all at once unless you actually need every combination.)
+for activation in relu silu hardtanh tanh; do
+  for replay_sampling in uniform prioritised; do
+    for seed in $(uv run python -c "from src.utils.seeding import EXPERIMENT_SEEDS; print(*EXPERIMENT_SEEDS)"); do
+      uv run python scripts/sac_visualise.py \
+        --checkpoint-dir "outputs/experiments/half-cheetah/sac_${replay_sampling}_${activation}_${seed}/checkpoints/milestones" \
+        --output-dir "outputs/videos/half-cheetah/sac_${replay_sampling}_${activation}_${seed}"
+    done
+  done
+done
+```
 
 ### SAC hyperparameter provenance
 
