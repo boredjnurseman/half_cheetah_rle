@@ -39,12 +39,34 @@ class MetricsWriter:
         self,
         csv_path: str | Path,
         tensorboard_dir: str | Path,
+        clear_existing_tensorboard: bool = False,
     ) -> None:
-        """Create artifact directories and initialise both metric sinks."""
+        """Create artifact directories and initialise both metric sinks.
+
+        The CSV always truncates on open (`.open("w", ...)` below), but
+        TensorBoard's own `SummaryWriter` never does — by default it just
+        creates a new events file alongside any already in
+        `tensorboard_dir`, however stale, which is exactly what produced
+        confusing merged/duplicated curves after a crashed run was
+        relaunched into the same directory. `clear_existing_tensorboard`
+        makes this writer behave consistently with the CSV for that case:
+        one MetricsWriter opening = one fresh attempt, previous attempts
+        for the same target superseded.
+
+        Leave this False (the default) when `tensorboard_dir` is
+        deliberately shared across independent tools writing different
+        metric categories into the same run's directory — e.g.
+        `robustness/sweep.py` and `robustness/divergence.py` both log
+        into the same run's tensorboard/ on purpose, so one clearing the
+        other's data on open would be a regression, not a fix.
+        """
         self.csv_path = Path(csv_path)
         self.csv_path.parent.mkdir(parents=True, exist_ok=True)
         tensorboard_path = Path(tensorboard_dir)
         tensorboard_path.mkdir(parents=True, exist_ok=True)
+        if clear_existing_tensorboard:
+            for stale_file in tensorboard_path.glob("events.out.tfevents.*"):
+                stale_file.unlink()
 
         self._file = self.csv_path.open("w", newline="")
         self._csv = csv.DictWriter(

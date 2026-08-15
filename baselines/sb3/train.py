@@ -19,6 +19,7 @@ from src.envs.factory import make_env
 from src.utils.checkpoints import milestone_checkpoint_path, should_replace_best
 from src.utils.config import TrainingConfig, load_training_config, run_subdirectory_name
 from src.utils.metrics import MetricsWriter, run_already_completed
+from src.utils.run_lock import RunAlreadyInProgress, run_lock
 
 
 class EvalLoggingCallback(BaseCallback):
@@ -113,7 +114,9 @@ def train(config: TrainingConfig) -> None:
         milestone_dir.mkdir(parents=True, exist_ok=True)
         best_checkpoint_path.parent.mkdir(parents=True, exist_ok=True)
 
-        with MetricsWriter(csv_path, tensorboard_dir) as writer:
+        with MetricsWriter(
+            csv_path, tensorboard_dir, clear_existing_tensorboard=True
+        ) as writer:
             # Step-0 evaluation of the untrained policy, matching our own
             # SAC pipeline's initial checkpoint/evaluation before training.
             # This also seeds the "best so far" checkpoint and doubles as
@@ -177,7 +180,12 @@ def main() -> None:
         print(f"skip: {_sb3_run_dir(config)} already completed")
         return
 
-    train(config)
+    try:
+        with run_lock(_sb3_run_dir(config)):
+            train(config)
+    except RunAlreadyInProgress as error:
+        print(f"skip: {error}")
+        return
 
 
 if __name__ == "__main__":
