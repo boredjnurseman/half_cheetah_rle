@@ -12,6 +12,7 @@ dependencies = [
     "numpy>=2.5.1",
     "pandas>=3.0.5",
     "pyyaml>=6.0.3",
+    "stable-baselines3>=2.9.0",
     "tensorboard>=2.21.0",
     "torch>=2.13.0",
 ]
@@ -35,5 +36,4 @@ extraPaths = ["."]
 
 [tool.pyrefly]
 search-path = ["."]
-
 

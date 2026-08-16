@@ -30,6 +30,7 @@ from src.utils.metrics import MetricsWriter, run_already_completed
 from src.utils.prioritised_replay_buffer import PrioritisedReplayBuffer
 from src.utils.replay_buffer import ReplayBuffer
 from src.utils.replay_buffer_base import ReplayBufferBase
+from src.utils.run_lock import RunAlreadyInProgress, run_lock
 from src.utils.seeding import derive_component_seeds, seed_global_generators
 
 
@@ -173,7 +174,9 @@ def train(config: TrainingConfig) -> TrainingResult:
     latest_update: SACUpdateResult | None = None
 
     try:
-        with MetricsWriter(config.csv_path, config.tensorboard_dir) as writer:
+        with MetricsWriter(
+            config.csv_path, config.tensorboard_dir, clear_existing_tensorboard=True
+        ) as writer:
             initial_evaluation = _evaluate(
                 agent,
                 config,
@@ -373,7 +376,13 @@ def main() -> None:
         print(f"skip: {config.run_dir} already completed")
         return
 
-    result = train(config)
+    try:
+        with run_lock(config.run_dir):
+            result = train(config)
+    except RunAlreadyInProgress as error:
+        print(f"skip: {error}")
+        return
+
     print(
         f"best_checkpoint={result.best_checkpoint_path} "
         f"best_step={result.best_step} "
