@@ -1,12 +1,101 @@
-"""Metric logging utility for TensorBoard monitoring and CSV export."""
+"""Metric logging utilities for TensorBoard monitoring, CSV export, and run completion tracking."""
 
 import csv
 import os
+from collections.abc import Mapping
 from pathlib import Path
-from typing import Any
+from types import TracebackType
+from typing import Any, Self
 
 import numpy as np
 from torch.utils.tensorboard import SummaryWriter
+
+
+def run_already_completed(csv_path: str | Path, total_steps: int, category: str = "evaluation") -> bool:
+    """Return whether `csv_path` already has a final-step evaluation row.
+
+    `MetricsWriter` truncates its CSV on open and `save_policy_checkpoint`
+    writes unconditionally, so re-running a finished config would silently
+    overwrite it. A finished run always logs an "evaluation" row at exactly
+    `step == total_steps`.
+    """
+    path = Path(csv_path)
+    if not path.is_file():
+        return False
+
+    with path.open(newline="") as handle:
+        reader = csv.DictReader(handle)
+        return any(
+            row.get("category") == category and int(row.get("step", -1)) == total_steps
+            for row in reader
+        )
+
+
+class MetricsWriter:
+    """Own long-form CSV and TensorBoard writers for one training run."""
+
+    def __init__(
+        self,
+        csv_path: str | Path,
+        tensorboard_dir: str | Path,
+    ) -> None:
+        """Create artifact directories and initialise both metric sinks."""
+        self.csv_path = Path(csv_path)
+        self.csv_path.parent.mkdir(parents=True, exist_ok=True)
+        tensorboard_path = Path(tensorboard_dir)
+        tensorboard_path.mkdir(parents=True, exist_ok=True)
+
+        self._file = self.csv_path.open("w", newline="")
+        self._csv = csv.DictWriter(
+            self._file,
+            fieldnames=("step", "category", "metric", "value"),
+        )
+        self._csv.writeheader()
+        self._tensorboard = SummaryWriter(log_dir=tensorboard_path)
+
+    def log(
+        self,
+        category: str,
+        step: int,
+        values: Mapping[str, float],
+    ) -> None:
+        """Write scalar values under a shared category and environment step."""
+        if step < 0:
+            raise ValueError("step must be non-negative")
+        if not category:
+            raise ValueError("category must not be empty")
+
+        for metric, value in values.items():
+            scalar = float(value)
+            self._csv.writerow(
+                {
+                    "step": step,
+                    "category": category,
+                    "metric": metric,
+                    "value": scalar,
+                }
+            )
+            self._tensorboard.add_scalar(f"{category}/{metric}", scalar, step)
+        self._file.flush()
+
+    def close(self) -> None:
+        """Flush and close both owned metric sinks."""
+        self._tensorboard.flush()
+        self._tensorboard.close()
+        self._file.close()
+
+    def __enter__(self) -> Self:
+        """Return this writer for context-managed training lifecycles."""
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_value: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
+        """Close all output handles regardless of training success."""
+        self.close()
 
 
 class MetricLogger:
@@ -68,16 +157,7 @@ class MetricLogger:
         step: int,
         eval_metrics: list[dict[str, Any]],
     ) -> dict[str, float]:
-        """Aggregate evaluation metrics over episodes, log to TB, and write CSV.
-
-        Args:
-            step: Current global environment training step.
-            eval_metrics: List of episode metrics dictionaries produced by
-                ``RewardDecompositionWrapper``.
-
-        Returns:
-            Dictionary containing aggregated summary statistics (mean & std).
-        """
+        """Aggregate evaluation metrics over episodes, log to TB, and write CSV."""
         if not eval_metrics:
             return {}
 
@@ -98,7 +178,6 @@ class MetricLogger:
             "mean_episode_length": float(np.mean(lengths)),
         }
 
-        # Log aggregated evaluation metrics to TensorBoard under clean channel hierarchies
         self.writer.add_scalar("Eval/Mean_Return", summary["mean_return"], step)
         self.writer.add_scalar("Eval/Std_Return", summary["std_return"], step)
         self.writer.add_scalar("Return/Forward_Reward", summary["mean_forward_return"], step)
@@ -106,7 +185,6 @@ class MetricLogger:
         self.writer.add_scalar("Metrics/Average_Velocity_ms", summary["mean_velocity"], step)
         self.writer.add_scalar("Metrics/Pitch_Stability_Std", summary["pitch_std"], step)
 
-        # Write row to CSV for offline plotting with pandas / matplotlib
         with open(self.csv_path, "a", newline="") as f:
             writer = csv.writer(f)
             writer.writerow([

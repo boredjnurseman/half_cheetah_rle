@@ -24,12 +24,179 @@ uv run python scripts/demo_random_agent.py
 # Evaluate policy & render rollout video
 uv run python scripts/evaluate.py --env HalfCheetah-v5 --episodes 10
 
+# SAC training check
+uv run python scripts/sac_train.py --config configs/sac_smoke_test.yaml
+
 # Launch TensorBoard monitoring
 uv run tensorboard --logdir logs/pipeline_demo
-
-# Code formatting & linting
 uv run ruff check .
 ```
+
+## SAC experiments
+
+The SAC scripts are environment-agnostic: YAML presets select Pendulum or
+HalfCheetah, hyperparameters, evaluation schedules, milestones, and artifact
+roots. Training uses stochastic actions; evaluation and videos use the
+deterministic `tanh(mu)` action from the same learned stochastic policy.
+
+Run the wiring check with:
+
+```bash
+uv run python scripts/sac_train.py --config configs/sac_smoke_test.yaml
+```
+
+### Single run
+
+Run the following commands locally from the repository root for one HalfCheetah run:
+
+```bash
+# Full HalfCheetah training — user runs locally
+uv run python scripts/sac_train.py --config configs/sac_half_cheetah.yaml
+
+# Monitor training — user runs locally
+uv run tensorboard \
+  --logdir outputs/experiments/half-cheetah/sac_uniform_relu_500336/tensorboard
+
+# Evaluate the selected policy — user runs locally
+uv run python scripts/sac_eval.py \
+  --checkpoint outputs/experiments/half-cheetah/sac_uniform_relu_500336/checkpoints/best.pt \
+  --episodes 5
+
+# Encode all six milestone videos — user runs locally
+uv run python scripts/sac_visualise.py \
+  --checkpoint-dir outputs/experiments/half-cheetah/sac_uniform_relu_500336/checkpoints/milestones \
+  --output-dir outputs/videos/half-cheetah/sac_uniform_relu_500336
+```
+
+### Full ten-seed sweep
+
+`--seed` overrides the YAML's seed on any SAC entry point. The commands below
+iterate the ten canonical run seeds in `EXPERIMENT_SEEDS`
+(`src/utils/seeding.py`) rather than retyping them, so the seed list can
+never drift out of sync between train, evaluate, and visualise:
+
+```bash
+# Train every experiment seed — user runs locally (long-running)
+for seed in $(uv run python -c "from src.utils.seeding import EXPERIMENT_SEEDS; print(*EXPERIMENT_SEEDS)"); do
+  uv run python scripts/sac_train.py --config configs/sac_half_cheetah.yaml --seed $seed
+done
+
+# Monitor every seed together, overlaid in one TensorBoard view — user runs locally
+uv run tensorboard --logdir outputs/experiments/half-cheetah
+
+# Evaluate the selected policy for every seed — user runs locally
+for seed in $(uv run python -c "from src.utils.seeding import EXPERIMENT_SEEDS; print(*EXPERIMENT_SEEDS)"); do
+  uv run python scripts/sac_eval.py \
+    --checkpoint outputs/experiments/half-cheetah/sac_uniform_relu_$seed/checkpoints/best.pt \
+    --episodes 5
+done
+
+# Encode milestone videos for every seed — user runs locally
+for seed in $(uv run python -c "from src.utils.seeding import EXPERIMENT_SEEDS; print(*EXPERIMENT_SEEDS)"); do
+  uv run python scripts/sac_visualise.py \
+    --checkpoint-dir outputs/experiments/half-cheetah/sac_uniform_relu_$seed/checkpoints/milestones \
+    --output-dir outputs/videos/half-cheetah/sac_uniform_relu_$seed
+done
+```
+
+The milestone directory contains deterministic actor snapshots from steps 0,
+20,000, 40,000, 60,000, 80,000, and 100,000. The visualiser gives every
+checkpoint the same environment seed, making policy progress easier to compare.
+Each run directory is named `{algorithm}_{replay_sampling}_{activation}_{seed}`
+(e.g. `sac_uniform_relu_500336`), so different algorithms, replay strategies,
+activations, and seeds all write to distinct artifact directories and never
+silently overwrite each other.
+
+### Full factorial sweep
+
+`--activation` and `--replay-sampling` override the YAML the same way
+`--seed` does. The commands below cover the complete SAC grid — every
+activation (`relu`, `silu`, `hardtanh`, `tanh`) times both replay strategies
+(`uniform`, `prioritised`) times all ten `EXPERIMENT_SEEDS` — 80 runs in
+total. The sweep is safe to interrupt and re-run: a config whose run
+already reached its final evaluation step is detected and skipped rather
+than retrained (see `run_already_completed` in `src/utils/metrics.py`), so
+restarting the same loop after an interruption only trains what's missing.
+
+```bash
+# Train the full grid — user runs locally (long-running; safe to interrupt/resume)
+for activation in relu silu hardtanh tanh; do
+  for replay_sampling in uniform prioritised; do
+    for seed in $(uv run python -c "from src.utils.seeding import EXPERIMENT_SEEDS; print(*EXPERIMENT_SEEDS)"); do
+      uv run python scripts/sac_train.py \
+        --config configs/sac_half_cheetah.yaml \
+        --activation $activation \
+        --replay-sampling $replay_sampling \
+        --seed $seed
+    done
+  done
+done
+
+# Monitor every arm together, overlaid in one TensorBoard view — user runs locally
+uv run tensorboard --logdir outputs/experiments/half-cheetah
+
+# Evaluate the selected policy for every arm — user runs locally
+for activation in relu silu hardtanh tanh; do
+  for replay_sampling in uniform prioritised; do
+    for seed in $(uv run python -c "from src.utils.seeding import EXPERIMENT_SEEDS; print(*EXPERIMENT_SEEDS)"); do
+      uv run python scripts/sac_eval.py \
+        --checkpoint "outputs/experiments/half-cheetah/sac_${replay_sampling}_${activation}_${seed}/checkpoints/best.pt" \
+        --episodes 5
+    done
+  done
+done
+
+# Encode milestone videos for every arm — user runs locally
+# (480 videos total across the full grid; consider running this per-arm
+# rather than all at once unless you actually need every combination.)
+for activation in relu silu hardtanh tanh; do
+  for replay_sampling in uniform prioritised; do
+    for seed in $(uv run python -c "from src.utils.seeding import EXPERIMENT_SEEDS; print(*EXPERIMENT_SEEDS)"); do
+      uv run python scripts/sac_visualise.py \
+        --checkpoint-dir "outputs/experiments/half-cheetah/sac_${replay_sampling}_${activation}_${seed}/checkpoints/milestones" \
+        --output-dir "outputs/videos/half-cheetah/sac_${replay_sampling}_${activation}_${seed}"
+    done
+  done
+done
+```
+
+### SAC hyperparameter provenance
+
+The HalfCheetah preset uses the common SAC settings reported by Haarnoja et al.
+(2018a). The implementation also uses the later automatic entropy-temperature
+formulation from Haarnoja et al. (2018b). Settings introduced for this project
+are identified separately below.
+
+| Setting | Value | Provenance |
+| --- | --- | --- |
+| Optimiser | Adam | Haarnoja et al. (2018a), supplementary Table 1 |
+| Actor and critic learning rates | `3e-4` | Haarnoja et al. (2018a), supplementary Table 1 |
+| Discount, γ | `0.99` | Haarnoja et al. (2018a), supplementary Table 1 |
+| Replay capacity | `1,000,000` | Haarnoja et al. (2018a), supplementary Table 1 |
+| Replay sampling | Uniform | Project addition; prioritised replay is also available (`replay_sampling: "prioritised"`), using full-correction (β=1) importance-sampling weights |
+| Hidden architecture | Two layers of 256 units | Haarnoja et al. (2018a), supplementary Table 1 |
+| Activation | ReLU | Haarnoja et al. (2018a), supplementary Table 1 |
+| Batch size | `256` | Haarnoja et al. (2018a), supplementary Table 1 |
+| Polyak coefficient, τ | `0.005` | Haarnoja et al. (2018a), supplementary Table 1 |
+| Target-update interval | Every step | Haarnoja et al. (2018a), supplementary Table 1 |
+| Gradient updates | One per environment step after warm-up | Haarnoja et al. (2018a) for update frequency; project choice for warm-up |
+| Entropy temperature | Learned automatically with target entropy `-action_dim` | Automatic-temperature formulation from Haarnoja et al. (2018b) |
+| Temperature learning rate | `3e-4` | Project choice matching the actor and critic learning rate |
+| Initial temperature, α | `0.2` | Project initialisation choice; α is subsequently learned |
+| Environment | `HalfCheetah-v5` | Project choice using the current Gymnasium environment; the 2018 paper evaluated `HalfCheetah-v1` |
+| Random seed | `500336` | Project experiment seed |
+| Compute device | CPU (`cuda: false`) | Project runtime choice for the local Mac |
+| Replay warm-up | `10,000` steps | Project experiment choice |
+| Training budget | `100,000` environment steps | Project MVP compute budget, not the paper's training horizon |
+| Logging | Every 100 steps | Project monitoring choice |
+| Evaluation | Five episodes every 5,000 steps | Project evaluation choice |
+| Policy milestones | 0, 20k, 40k, 60k, 80k, and 100k | Project comparison-video schedule |
+| Artifact root | `outputs/experiments/half-cheetah` | Project output-layout choice |
+
+References:
+
+- Haarnoja, Zhou, Abbeel, and Levine (2018a), [*Soft Actor-Critic: Off-Policy Maximum Entropy Deep Reinforcement Learning with a Stochastic Actor*](https://arxiv.org/abs/1801.01290), arXiv:1801.01290. The exact shared settings are listed in the [supplementary hyperparameter table](https://proceedings.mlr.press/v80/haarnoja18b/haarnoja18b-supp.pdf).
+- Haarnoja et al. (2018b), [*Soft Actor-Critic Algorithms and Applications*](https://arxiv.org/abs/1812.05905), arXiv:1812.05905.
 
 To activate the environment manually:
 
@@ -50,7 +217,8 @@ Running `uv sync` installs the following project dependencies automatically.
 | Package | Purpose |
 | --- | --- |
 | `torch` | Tensors, neural networks, probability distributions, automatic differentiation, and optimisers |
-| `gymnasium[mujoco]` | Gymnasium, MuJoCo, `Pendulum-v1`, and `HalfCheetah-v5` |
+| `gymnasium[classic-control,mujoco]` | Gymnasium environments, Pendulum rendering, and MuJoCo simulation and rendering |
+| `pygame-ce` | RGB rendering for classic-control environments such as `Pendulum-v1` |
 | `numpy` | Numerical arrays, observations, actions, replay data, and analysis |
 | `pyyaml` | Loading YAML experiment configuration |
 
