@@ -1,4 +1,4 @@
-"""Serialise and reconstruct evaluation-only policy checkpoints.
+"""Atomic PyTorch checkpoint saving and loading manager and evaluation policy serialisation.
 
 Checkpoints are tagged with an ``algorithm`` field so a shared save/load
 pipeline can serve multiple actor-critic implementations. Only SAC is
@@ -7,6 +7,7 @@ intended extension point once its actor network exists.
 """
 
 from dataclasses import dataclass
+import os
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -17,16 +18,101 @@ from numpy.typing import ArrayLike
 from src.networks.sac import ActorNetwork
 from src.utils.config import TrainingConfig
 
-# insert DDPG imports
+
+class CheckpointManager:
+    """Manager for fault-tolerant, atomic PyTorch model checkpointing.
+
+    Saves and loads agent model weights, optimizer states, training steps, and
+    metadata. Uses atomic file replacement to protect against file corruption
+    during abrupt runtime interruptions (e.g. Google Colab timeouts).
+
+    Attributes:
+        checkpoint_dir: Directory where checkpoint files are saved.
+    """
+
+    def __init__(self, checkpoint_dir: str | Path) -> None:
+        self.checkpoint_dir = Path(checkpoint_dir)
+        self.checkpoint_dir.mkdir(parents=True, exist_ok=True)
+
+    def save_checkpoint(
+        self,
+        filename: str,
+        step: int,
+        agent_state: dict[str, Any],
+        metadata: dict[str, Any] | None = None,
+        is_best: bool = False,
+    ) -> Path:
+        """Atomically save training state to disk.
+
+        Args:
+            filename: Target checkpoint filename (e.g., ``step_100000.pt``).
+            step: Current training environment step.
+            agent_state: Dictionary containing model and optimizer state_dicts.
+            metadata: Optional dictionary with hyperparameter or seed details.
+            is_best: If True, also updates ``best_model.pt``.
+
+        Returns:
+            Path to the saved checkpoint file.
+        """
+        target_path = self.checkpoint_dir / filename
+        temp_path = self.checkpoint_dir / f"{filename}.tmp"
+
+        payload = {
+            "step": step,
+            "agent_state": agent_state,
+            "metadata": metadata or {},
+        }
+
+        # Write to temporary file first, then perform atomic rename
+        torch.save(payload, temp_path)
+        os.replace(temp_path, target_path)
+
+        if is_best:
+            best_path = self.checkpoint_dir / "best_model.pt"
+            torch.save(payload, temp_path)
+            os.replace(temp_path, best_path)
+
+        return target_path
+
+    def load_checkpoint(
+        self,
+        filepath: str | Path,
+        map_location: str | torch.device = "cpu",
+    ) -> dict[str, Any]:
+        """Load a checkpoint payload from disk.
+
+        Args:
+            filepath: Path to the ``.pt`` checkpoint file.
+            map_location: PyTorch device mapping (defaults to CPU).
+
+        Returns:
+            Checkpoint dictionary containing step, agent_state, and metadata.
+        """
+        path = Path(filepath)
+        if not path.exists():
+            raise FileNotFoundError(f"Checkpoint file not found: {path}")
+
+        return torch.load(path, map_location=map_location, weights_only=False)
+
+    def find_latest_checkpoint(self) -> Path | None:
+        """Find the most recent checkpoint file in the directory based on step number."""
+        checkpoints = list(self.checkpoint_dir.glob("step_*.pt"))
+        if not checkpoints:
+            return None
+
+        def extract_step(path: Path) -> int:
+            try:
+                # Expect filenames like step_100000.pt
+                return int(path.stem.split("_")[1])
+            except (IndexError, ValueError):
+                return -1
+
+        checkpoints.sort(key=extract_step)
+        return checkpoints[-1] if checkpoints else None
+
 
 class ActorModule(Protocol):
-    """Structural contract for an algorithm's actor network.
-
-    Matches the architecture-description attributes every network built on
-    `src/networks/common.py`'s conventions already carries (see QNetwork,
-    ActorNetwork) — any algorithm's actor satisfies this without
-    `save_policy_checkpoint` needing to import that algorithm's module.
-    """
+    """Structural contract for an algorithm's actor network."""
 
     obs_dim: int
     action_dim: int
@@ -57,12 +143,7 @@ class LoadedPolicy:
     device: torch.device
 
     def select_action(self, obs: ArrayLike) -> np.ndarray:
-        """Return the actor's deterministic normalised action for one observation.
-
-        SAC-specific: assumes a Gaussian policy head returning ``(mean,
-        log_std)``. Will need to branch on ``self.algorithm`` once a
-        non-Gaussian (e.g. DDPG) actor can reach this method.
-        """
+        """Return the actor's deterministic normalised action for one observation."""
         obs_tensor = torch.as_tensor(
             obs, dtype=torch.float32, device=self.device
         ).reshape(1, -1)
@@ -93,8 +174,6 @@ def save_policy_checkpoint(
     destination = Path(path)
     destination.parent.mkdir(parents=True, exist_ok=True)
 
-    # Bounds are tensors rather than NumPy objects so PyTorch's restricted
-    # weights-only loader can reconstruct the checkpoint safely.
     payload = {
         "format_version": 1,
         "algorithm": algorithm,
@@ -139,7 +218,6 @@ def load_policy_checkpoint(
             ).to(target_device)
             actor.load_state_dict(payload["actor_state_dict"])
         elif algorithm == "ddpg":
-            # TODO(ddpg): reconstruct the DDPG actor here
             raise NotImplementedError(
                 "DDPG checkpoint loading is not implemented yet."
             )
