@@ -45,31 +45,36 @@ def evaluate_agent(
     recorded_frames: list[np.ndarray] = []
 
     for ep_idx in range(num_episodes):
+        # Calculate distinct deterministic seed for each evaluation episode
         ep_seed = base_seed + ep_idx
         obs, info = env.reset(seed=ep_seed)
         terminated = False
         truncated = False
 
+        # Capture initial t=0 frame for Episode 1 video recording if requested
         if ep_idx == 0 and video_path is not None and render_mode == "rgb_array":
             frame = env.render()
             if isinstance(frame, np.ndarray):
                 recorded_frames.append(frame)
 
+        # Rollout episode step-by-step using greedy deterministic actions
         while not (terminated or truncated):
             action = select_action_fn(obs)
             obs, reward, terminated, truncated, info = env.step(action)
 
+            # Capture rendered 3D camera frame for Episode 1
             if ep_idx == 0 and video_path is not None and render_mode == "rgb_array":
                 frame = env.render()
                 if isinstance(frame, np.ndarray):
                     recorded_frames.append(frame)
 
+        # Collect aggregated episode metrics produced by RewardDecompositionWrapper
         if "episode_metrics" in info:
             all_metrics.append(info["episode_metrics"])
 
     env.close()
 
-    # Save rendered frames to .mp4 video file if requested
+    # Save captured frames to .mp4 video clip using imageio-ffmpeg
     if video_path is not None and recorded_frames:
         out_path = Path(video_path)
         out_path.parent.mkdir(parents=True, exist_ok=True)

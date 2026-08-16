@@ -79,11 +79,16 @@ class RewardDecompositionWrapper(gym.Wrapper):
         terminated = bool(term_raw)
         truncated = bool(trunc_raw)
 
+        # Accumulate total episode return and step length
         self.ep_returns += reward
         self.ep_lengths += 1
         self._record_observation_metrics(obs_arr)
 
-        # Extract decomposed reward components from info dictionary if available
+        # In HalfCheetah-v5, the total step reward is mathematically defined as:
+        #   r_total = r_forward + r_ctrl
+        #   where r_forward = v_x (forward running velocity in m/s)
+        #   and   r_ctrl    = -0.1 * sum(a_i^2) (control torque energy penalty)
+        # We extract these decomposed components directly from Gymnasium's info dict:
         raw_forward = info.get("reward_forward", info.get("reward_run", reward))
         raw_ctrl = info.get("reward_ctrl", 0.0)
 
@@ -93,7 +98,7 @@ class RewardDecompositionWrapper(gym.Wrapper):
         self.ep_forward_returns += forward_reward
         self.ep_ctrl_returns += ctrl_reward
 
-        # When an episode ends (terminated or truncated), inject aggregated stats into info
+        # When an episode finishes (terminated or truncated), attach summary metrics to info dict
         if terminated or truncated:
             pitch_std = (
                 float(np.std(self.ep_pitch_history))
@@ -106,6 +111,7 @@ class RewardDecompositionWrapper(gym.Wrapper):
                 else 0.0
             )
 
+            # Store aggregated episode metrics for MetricLogger to parse and export
             info["episode_metrics"] = {
                 "return": self.ep_returns,
                 "forward_return": self.ep_forward_returns,

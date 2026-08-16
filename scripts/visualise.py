@@ -25,9 +25,11 @@ def plot_learning_curves(
     Returns:
         Path to the saved plot image.
     """
+    # Use high-resolution paper style for report figures (300 DPI)
     plt.style.use("seaborn-v0_8-paper" if "seaborn-v0_8-paper" in plt.style.available else "default")
     fig, ax = plt.subplots(figsize=(8, 5), dpi=300)
 
+    # Distinct color palette for comparing multiple algorithms (e.g. DDPG, SAC, SB3)
     colors = ["#1f77b4", "#ff7f0e", "#2ca02c", "#d62728", "#9467bd"]
 
     for idx, (csv_path, label) in enumerate(zip(csv_paths, labels)):
@@ -36,13 +38,16 @@ def plot_learning_curves(
             print(f"Warning: CSV file not found: {path}")
             continue
 
+        # Load CSV metrics recorded by MetricLogger
         df = pd.read_csv(path)
         steps = df["step"]
         mean_ret = df["mean_return"]
         std_ret = df["std_return"]
 
         color = colors[idx % len(colors)]
+        # Plot mean evaluation return line
         ax.plot(steps, mean_ret, label=label, color=color, linewidth=2.0)
+        # Plot shaded standard-deviation envelope (Mean +/- 1 Std Dev)
         ax.fill_between(
             steps,
             mean_ret - std_ret,
@@ -51,6 +56,7 @@ def plot_learning_curves(
             alpha=0.2,
         )
 
+    # Configure axes formatting, labels, title, and grid
     ax.set_xlabel("Environment Steps", fontsize=12, fontweight="bold")
     ax.set_ylabel("Evaluation Mean Return", fontsize=12, fontweight="bold")
     ax.set_title(title, fontsize=14, fontweight="bold", pad=12)
@@ -71,7 +77,7 @@ def plot_reward_decomposition(
     csv_path: str | Path,
     output_path: str | Path = "logs/figures/reward_decomposition.png",
 ) -> Path:
-    """Plot Forward Velocity Reward vs Control Torque Penalty breakdown."""
+    """Plot Forward Velocity Reward vs Control Torque Penalty breakdown on twin y-axes."""
     path = Path(csv_path)
     if not path.exists():
         raise FileNotFoundError(f"CSV log not found: {path}")
@@ -81,12 +87,14 @@ def plot_reward_decomposition(
 
     fig, ax1 = plt.subplots(figsize=(8, 5), dpi=300)
 
+    # Left y-axis: Forward velocity reward (m/s)
     color1 = "#2ca02c"
     ax1.set_xlabel("Environment Steps", fontsize=12, fontweight="bold")
     ax1.set_ylabel("Forward Velocity Reward (v_x)", color=color1, fontsize=12, fontweight="bold")
     ax1.plot(steps, df["mean_forward_return"], color=color1, linewidth=2.0, label="Forward Reward")
     ax1.tick_params(axis="y", labelcolor=color1)
 
+    # Right y-axis: Control torque penalty (-0.1 * sum(a^2))
     ax2 = ax1.twinx()
     color2 = "#d62728"
     ax2.set_ylabel("Control Torque Penalty (-0.1 * ||a||^2)", color=color2, fontsize=12, fontweight="bold")
