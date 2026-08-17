@@ -10,13 +10,19 @@ import numpy as np
 from torch.utils.tensorboard import SummaryWriter
 
 
-def run_already_completed(csv_path: str | Path, total_steps: int, category: str = "evaluation") -> bool:
-    """Return whether `csv_path` already has a final-step evaluation row.
+def run_already_completed(
+    csv_path: str | Path,
+    total_steps: int,
+    category: str = "evaluation",
+) -> bool:
+    """Return whether `csv_path` already has a row at its final step.
 
     `MetricsWriter` truncates its CSV on open and `save_policy_checkpoint`
     writes unconditionally, so re-running a finished config would silently
     overwrite it. A finished run always logs an "evaluation" row at exactly
-    `step == total_steps`.
+    `step == total_steps`. `category` generalises this to other callers
+    that use MetricsWriter with a different metric category and final-step
+    convention, such as the wind-robustness sweep.
     """
     path = Path(csv_path)
     if not path.is_file():
@@ -98,6 +104,15 @@ class MetricsWriter:
             )
             self._tensorboard.add_scalar(f"{category}/{metric}", scalar, step)
         self._file.flush()
+
+    def configure_custom_scalars(self, layout: dict) -> None:
+        """Register a TensorBoard Custom Scalars dashboard for this writer.
+
+        The layout uses the chart types and scalar tags accepted by
+        ``SummaryWriter.add_custom_scalars``. Callers must log any explicit
+        margin bounds themselves; TensorBoard only renders the supplied tags.
+        """
+        self._tensorboard.add_custom_scalars(layout)
 
     def close(self) -> None:
         """Flush and close both owned metric sinks."""
