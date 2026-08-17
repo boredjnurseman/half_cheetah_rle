@@ -1,4 +1,12 @@
-"""Evaluate a saved SAC actor deterministically on complete episodes."""
+"""Evaluate a saved actor checkpoint deterministically on complete episodes.
+
+Works for any checkpoint produced by this project's own training scripts
+(SAC, DDPG, or TD3) -- `load_policy_checkpoint` dispatches on the
+checkpoint's own `algorithm` field, and `evaluate_actor` dispatches on
+actor type (stochastic Gaussian vs deterministic), so nothing here is
+SAC-specific despite that having been the only algorithm when this was
+first written.
+"""
 
 import argparse
 import sys
@@ -40,7 +48,7 @@ def evaluate_checkpoint(
 
 def main() -> int:
     """Parse command-line options, report returns, and enforce a threshold."""
-    parser = argparse.ArgumentParser(description="Evaluate a saved SAC policy")
+    parser = argparse.ArgumentParser(description="Evaluate a saved policy checkpoint")
     parser.add_argument("--checkpoint", type=Path, required=True)
     parser.add_argument("--episodes", type=int, default=5)
     parser.add_argument("--threshold", type=float)

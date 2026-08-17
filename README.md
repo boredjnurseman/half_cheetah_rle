@@ -32,17 +32,49 @@ uv run tensorboard --logdir logs/pipeline_demo
 uv run ruff check .
 ```
 
-## SAC experiments
+## Training and evaluation
 
-The SAC scripts are environment-agnostic: YAML presets select Pendulum or
-HalfCheetah, hyperparameters, evaluation schedules, milestones, and artifact
-roots. Training uses stochastic actions; evaluation and videos use the
-deterministic `tanh(mu)` action from the same learned stochastic policy.
+Three algorithms are implemented: SAC, DDPG, and TD3. Each has its own
+training script and config, since their hyperparameters and update rules
+genuinely differ, but evaluation and video rendering are shared —
+`scripts/eval_checkpoint.py` and `scripts/visualise_checkpoint.py` work on
+a checkpoint from any of the three unchanged, since checkpoint loading and
+actor evaluation both dispatch on the checkpoint's own recorded algorithm
+and actor type rather than assuming SAC.
+
+| Algorithm | Train script | Default config | Artifact root |
+| --- | --- | --- | --- |
+| SAC | `scripts/sac_train.py` | `configs/sac_half_cheetah.yaml` | `outputs/experiments/half-cheetah` |
+| DDPG | `scripts/ddpg_train.py` | `configs/ddpg_half_cheetah.yaml` | `outputs/experiments/ddpg/half-cheetah` |
+| TD3 | `scripts/td3_train.py` | `configs/td3_half_cheetah.yaml` | `outputs/experiments/td3/half-cheetah` |
+
+The artifact root is **not** a simple find-and-replace between algorithms —
+DDPG and TD3 nest under their own algorithm subdirectory, SAC does not.
+Any command below scoped to a directory path needs the matching root from
+this table, not SAC's by default. Each run directory is further named
+`{algorithm}_{replay_sampling}_{activation}_{seed}` (e.g.
+`sac_uniform_relu_500336`, `td3_prioritised_tanh_500324`), so different
+algorithms, replay strategies, activations, and seeds all write to distinct
+artifact directories and never silently overwrite each other. Every
+training run — including SB3 baselines below — also logs a
+`compute/cumulative_flops` metric alongside `evaluation/mean_return`,
+viewable in the same TensorBoard session: a machine- and
+wall-clock-independent measure of training cost, computed analytically
+from network architecture and each algorithm's update schedule (see
+`src/utils/compute_cost.py`) rather than measured from elapsed time, so it
+is unaffected by which machine a run executed on or by other processes
+competing for the same CPU.
+
+The commands below are written for SAC as the primary worked example, with
+a note under each showing the TD3 equivalent. Training uses stochastic
+(SAC) or exploration-noised (DDPG/TD3) actions; evaluation and videos
+always use the deterministic action from the same learned policy.
 
 Run the wiring check with:
 
 ```bash
 uv run python scripts/sac_train.py --config configs/sac_smoke_test.yaml
+# TD3: uv run python scripts/td3_train.py --config configs/td3_smoke_test.yaml
 ```
 
 ### Single run
@@ -58,26 +90,21 @@ uv run tensorboard \
   --logdir outputs/experiments/half-cheetah/sac_uniform_relu_500336/tensorboard
 
 # Evaluate the selected policy — user runs locally
-uv run python scripts/sac_eval.py \
+uv run python scripts/eval_checkpoint.py \
   --checkpoint outputs/experiments/half-cheetah/sac_uniform_relu_500336/checkpoints/best.pt \
   --episodes 5
 
 # Encode all six milestone videos — user runs locally
-uv run python scripts/sac_visualise.py \
+uv run python scripts/visualise_checkpoint.py \
   --checkpoint-dir outputs/experiments/half-cheetah/sac_uniform_relu_500336/checkpoints/milestones \
   --output-dir outputs/videos/half-cheetah/sac_uniform_relu_500336
 ```
 
-Every training run — SAC, DDPG, TD3, and their Stable-Baselines3
-counterparts — also logs a `compute/cumulative_flops` metric alongside
-`evaluation/mean_return`, viewable in the same TensorBoard session. This
-is a machine- and wall-clock-independent measure of training cost —
-computed analytically from network architecture and each algorithm's
-update schedule (see `src/utils/compute_cost.py`), rather than measured
-from elapsed time, so it is unaffected by which machine a run executed on
-or by other processes competing for the same CPU. Because our own agents
-and their SB3 counterparts share the same architecture and update
-cadence, the metric is directly comparable across both.
+**Running TD3 instead**: swap `sac_train.py` for `td3_train.py`, the config
+for `configs/td3_half_cheetah.yaml`, and the artifact path for
+`outputs/experiments/td3/half-cheetah/td3_uniform_relu_500336`. The eval and
+visualise commands are otherwise identical — same scripts, just a different
+`--checkpoint`/`--checkpoint-dir` path.
 
 ### Full ten-seed sweep
 
@@ -97,26 +124,28 @@ uv run tensorboard --logdir outputs/experiments/half-cheetah
 
 # Evaluate the selected policy for every seed — user runs locally
 for seed in $(uv run python -c "from src.utils.seeding import EXPERIMENT_SEEDS; print(*EXPERIMENT_SEEDS)"); do
-  uv run python scripts/sac_eval.py \
+  uv run python scripts/eval_checkpoint.py \
     --checkpoint outputs/experiments/half-cheetah/sac_uniform_relu_$seed/checkpoints/best.pt \
     --episodes 5
 done
 
 # Encode milestone videos for every seed — user runs locally
 for seed in $(uv run python -c "from src.utils.seeding import EXPERIMENT_SEEDS; print(*EXPERIMENT_SEEDS)"); do
-  uv run python scripts/sac_visualise.py \
+  uv run python scripts/visualise_checkpoint.py \
     --checkpoint-dir outputs/experiments/half-cheetah/sac_uniform_relu_$seed/checkpoints/milestones \
     --output-dir outputs/videos/half-cheetah/sac_uniform_relu_$seed
 done
 ```
 
+**Running TD3 instead**: replace `scripts/sac_train.py`/`configs/sac_half_cheetah.yaml`
+with `scripts/td3_train.py`/`configs/td3_half_cheetah.yaml`, and every
+`outputs/experiments/half-cheetah/sac_uniform_relu_$seed` path with
+`outputs/experiments/td3/half-cheetah/td3_uniform_relu_$seed`. The seed list,
+eval, and visualise commands need no other changes.
+
 The milestone directory contains deterministic actor snapshots from steps 0,
 20,000, 40,000, 60,000, 80,000, and 100,000. The visualiser gives every
 checkpoint the same environment seed, making policy progress easier to compare.
-Each run directory is named `{algorithm}_{replay_sampling}_{activation}_{seed}`
-(e.g. `sac_uniform_relu_500336`), so different algorithms, replay strategies,
-activations, and seeds all write to distinct artifact directories and never
-silently overwrite each other.
 
 ### Full factorial sweep
 
@@ -124,9 +153,11 @@ silently overwrite each other.
 `--seed` does. The commands below cover the complete SAC grid — every
 activation (`relu`, `silu`, `hardtanh`, `tanh`) times both replay strategies
 (`uniform`, `prioritised`) times all ten `EXPERIMENT_SEEDS` — 80 runs in
-total. The sweep is safe to interrupt and re-run: a config whose run
-already reached its final evaluation step is detected and skipped rather
-than retrained (see `run_already_completed` in `src/utils/metrics.py`), so
+total. DDPG and TD3 expose the identical `--activation`/`--replay-sampling`
+overrides, so the same grid shape applies to all three algorithms. The
+sweep is safe to interrupt and re-run: a config whose run already
+reached its final evaluation step is detected and skipped rather than
+retrained (see `run_already_completed` in `src/utils/metrics.py`), so
 restarting the same loop after an interruption only trains what's missing.
 
 ```bash
@@ -150,7 +181,7 @@ uv run tensorboard --logdir outputs/experiments/half-cheetah
 for activation in relu silu hardtanh tanh; do
   for replay_sampling in uniform prioritised; do
     for seed in $(uv run python -c "from src.utils.seeding import EXPERIMENT_SEEDS; print(*EXPERIMENT_SEEDS)"); do
-      uv run python scripts/sac_eval.py \
+      uv run python scripts/eval_checkpoint.py \
         --checkpoint "outputs/experiments/half-cheetah/sac_${replay_sampling}_${activation}_${seed}/checkpoints/best.pt" \
         --episodes 5
     done
@@ -163,7 +194,7 @@ done
 for activation in relu silu hardtanh tanh; do
   for replay_sampling in uniform prioritised; do
     for seed in $(uv run python -c "from src.utils.seeding import EXPERIMENT_SEEDS; print(*EXPERIMENT_SEEDS)"); do
-      uv run python scripts/sac_visualise.py \
+      uv run python scripts/visualise_checkpoint.py \
         --checkpoint-dir "outputs/experiments/half-cheetah/sac_${replay_sampling}_${activation}_${seed}/checkpoints/milestones" \
         --output-dir "outputs/videos/half-cheetah/sac_${replay_sampling}_${activation}_${seed}"
     done
@@ -171,7 +202,22 @@ for activation in relu silu hardtanh tanh; do
 done
 ```
 
+**Running TD3 instead**: the loop structure, activation list, and replay
+strategies are identical. Replace `sac_train.py` with `td3_train.py`,
+`configs/sac_half_cheetah.yaml` with `configs/td3_half_cheetah.yaml`, and
+every `outputs/experiments/half-cheetah/sac_...` path with
+`outputs/experiments/td3/half-cheetah/td3_...` (note the extra `td3/`
+path segment — see the artifact-root table above).
+
 ### SAC hyperparameter provenance
+
+TD3 and DDPG do not yet have an equivalent verified provenance table below
+— their hyperparameters exist in `configs/td3_half_cheetah.yaml` and
+`configs/ddpg_half_cheetah.yaml`, but tracing each setting to its source
+paper (Fujimoto, van Hoof, and Meger (2018) for TD3; Lillicrap et al.
+(2016) for DDPG) the way this section does for SAC has not been done —
+worth adding before either is cited in the report with the same rigor
+SAC's settings currently have.
 
 The HalfCheetah preset uses the common SAC settings reported by Haarnoja et al.
 (2018a). The implementation also uses the later automatic entropy-temperature
@@ -209,6 +255,68 @@ References:
 - Haarnoja, Zhou, Abbeel, and Levine (2018a), [*Soft Actor-Critic: Off-Policy Maximum Entropy Deep Reinforcement Learning with a Stochastic Actor*](https://arxiv.org/abs/1801.01290), arXiv:1801.01290. The exact shared settings are listed in the [supplementary hyperparameter table](https://proceedings.mlr.press/v80/haarnoja18b/haarnoja18b-supp.pdf).
 - Haarnoja et al. (2018b), [*Soft Actor-Critic Algorithms and Applications*](https://arxiv.org/abs/1812.05905), arXiv:1812.05905.
 
+## Stable-Baselines3 comparison
+
+Each of our own algorithms has a matched SB3 baseline, trained on the same
+config file's hyperparameters, to check our implementation's own results
+against a widely-used reference implementation. SB3 baselines write to a
+sibling of the custom implementation's artifact root with `-sb3` appended
+(e.g. SAC's `outputs/experiments/half-cheetah` becomes
+`outputs/experiments/half-cheetah-sb3`; TD3's
+`outputs/experiments/td3/half-cheetah` becomes
+`outputs/experiments/td3/half-cheetah-sb3`), and are tagged
+`sb3-sac`/`sb3-td3` in their run directory names, so they never collide
+with the custom runs.
+
+```bash
+# SAC SB3 baseline, one seed — user runs locally
+uv run python baselines/sb3/train.py --config configs/sac_half_cheetah.yaml
+
+# TD3 SB3 baseline, one seed — user runs locally
+uv run python baselines/sb3/td3_train.py --config configs/td3_half_cheetah.yaml
+```
+
+Both accept the same `--seed`/`--activation`/`--replay-sampling` overrides
+as the custom training scripts, so the ten-seed and factorial-sweep loop
+patterns above apply unchanged — swap the script and config, use the
+`-sb3` artifact root when pointing TensorBoard or `eval_checkpoint.py` at a
+specific run.
+
+`baselines/sb3/compare_baselines.py` computes a paired difference (custom
+minus SB3) across the ten canonical seeds at every milestone checkpoint,
+with 95% confidence intervals, and exports both a Markdown table and a CSV:
+
+```bash
+uv run python baselines/sb3/compare_baselines.py --algorithm SAC
+uv run python baselines/sb3/compare_baselines.py --algorithm TD3
+```
+
+A DDPG SB3 baseline does not exist yet.
+
+### Monitoring a long sweep
+
+`scripts/check_progress.py` reports how many runs are complete, actively
+training, stalled, or not yet started for every algorithm and SB3 baseline
+in one table, instead of counting curves in TensorBoard by eye:
+
+```bash
+uv run python scripts/check_progress.py
+```
+
+`scripts/backfill_compute_flops.py` fills in the `compute/cumulative_flops`
+metric for runs that finished training before that tracking existed (or
+before it was wired into a particular script) — the value is a
+deterministic function of algorithm, architecture, and step count, so
+already-finished runs can get it without retraining:
+
+```bash
+uv run python scripts/backfill_compute_flops.py
+```
+
+Both scripts derive every path they scan from the relevant config's own
+`artifacts.root`, not a hardcoded guess, so they stay correct if a config's
+artifact root changes.
+
 To activate the environment manually:
 
 ```bash
@@ -232,6 +340,7 @@ Running `uv sync` installs the following project dependencies automatically.
 | `pygame-ce` | RGB rendering for classic-control environments such as `Pendulum-v1` |
 | `numpy` | Numerical arrays, observations, actions, replay data, and analysis |
 | `pyyaml` | Loading YAML experiment configuration |
+| `stable-baselines3` | Reference SAC/TD3 baselines under `baselines/sb3/`, trained on matched hyperparameters for comparison against this project's own implementations |
 
 ### Monitoring and visualisation
 
@@ -251,7 +360,7 @@ Running `uv sync` installs the following project dependencies automatically.
 | `pytest-cov` | Test coverage reporting |
 | `ruff` | Formatting and linting |
 
-`tqdm` and `stable-baselines3` are not installed initially. Stable-Baselines3 may be added later if the group chooses to use it as an external performance baseline.
+`tqdm` is not installed initially.
 
 ## Editor setup
 

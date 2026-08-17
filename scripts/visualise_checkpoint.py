@@ -1,4 +1,11 @@
-"""Render deterministic SAC checkpoint rollouts to one or several videos."""
+"""Render deterministic checkpoint rollouts to one or several videos.
+
+Works for any checkpoint produced by this project's own training scripts
+(SAC, DDPG, or TD3) -- `load_policy_checkpoint` and `LoadedPolicy.select_action`
+both dispatch on the checkpoint's own actor type, so nothing here is
+SAC-specific despite that having been the only algorithm when this was
+first written.
+"""
 
 import argparse
 import re
@@ -114,7 +121,7 @@ def render_checkpoint(
 def _parse_args() -> argparse.Namespace:
     """Parse and cross-validate single or milestone-directory CLI modes."""
     parser = argparse.ArgumentParser(
-        description="Visualise one SAC policy or a directory of milestones"
+        description="Visualise one policy checkpoint or a directory of milestones"
     )
     checkpoint_group = parser.add_mutually_exclusive_group(required=True)
     checkpoint_group.add_argument("--checkpoint", type=Path)

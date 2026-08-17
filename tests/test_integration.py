@@ -5,9 +5,9 @@ from pathlib import Path
 
 import numpy as np
 
-from scripts.sac_eval import evaluate_checkpoint
+from scripts.eval_checkpoint import evaluate_checkpoint
 from scripts.sac_train import evaluation_due, train
-from scripts.sac_visualise import (
+from scripts.visualise_checkpoint import (
     collect_rollout_frames,
     discover_milestone_checkpoints,
     video_output_path,
