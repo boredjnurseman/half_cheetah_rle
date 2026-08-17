@@ -9,7 +9,6 @@ import pytest
 
 from baselines.sb3.compare_baselines import (
     calculate_statistics,
-    read_checkpoint_metrics,
     run_paired_comparison,
 )
 from baselines.sb3.config import sb3_kwargs

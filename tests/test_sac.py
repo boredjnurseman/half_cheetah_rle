@@ -6,13 +6,13 @@ import torch
 from torch import nn
 
 from src.agents.sac_agent import SACAgent
+from src.networks.common import polyak_update
 from src.networks.sac import (
     ActorNetwork,
     compute_actor_loss,
     compute_critic_loss,
     compute_td_target,
     compute_temperature_loss,
-    polyak_update,
     sample_action,
 )
 from src.utils.batch import Batch

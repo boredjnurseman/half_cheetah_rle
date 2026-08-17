@@ -1,9 +1,8 @@
 """Train Soft Actor-Critic with uniform replay and policy milestones."""
 
 import argparse
-import math
 import sys
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from pathlib import Path
 
 # A direct script receives ``scripts/`` on its import path. Add the repository
@@ -32,21 +31,7 @@ from src.utils.replay_buffer import ReplayBuffer
 from src.utils.replay_buffer_base import ReplayBufferBase
 from src.utils.run_lock import RunAlreadyInProgress, run_lock
 from src.utils.seeding import derive_component_seeds, seed_global_generators
-
-
-@dataclass(frozen=True)
-class TrainingResult:
-    """Selected best policy and milestone outputs from one training run."""
-
-    best_mean_return: float
-    best_step: int
-    best_checkpoint_path: Path
-    milestone_checkpoint_paths: tuple[Path, ...]
-
-
-def choose_device(cuda: bool) -> torch.device:
-    """Select CUDA only when both requested and available."""
-    return torch.device("cuda" if cuda and torch.cuda.is_available() else "cpu")
+from src.utils.training_result import TrainingResult, choose_device, evaluation_due
 
 
 def _space_dim(space: gym.spaces.Space) -> int:
@@ -54,17 +39,6 @@ def _space_dim(space: gym.spaces.Space) -> int:
     if not isinstance(space, gym.spaces.Box):
         raise TypeError(f"Unsupported space type: {type(space).__name__}")
     return int(np.prod(space.shape))
-
-
-def evaluation_due(step: int, config: TrainingConfig) -> bool:
-    """Return whether interval, milestone, or final evaluation is due."""
-    if step < 0:
-        raise ValueError("step must be non-negative")
-    return (
-        step in config.milestone_steps
-        or step % config.evaluation_interval == 0
-        or step == config.total_steps
-    )
 
 
 def _log_update(writer: MetricsWriter, step: int, result: SACUpdateResult) -> None:

@@ -15,13 +15,23 @@ class PrioritisedReplayBuffer(ReplayBufferBase, IPriorityReplayBuffer):
         self,
         env,
         capacity: int,
-        epsilon: np.float32 = 1e-6,
+        alpha: float = 0.6,
+        beta: float = 1,
+        priority_floor: float = 1.0,
         rng: np.random.Generator | None = None,
         device: torch.device | str | None = None,
     ):
         """Initialise replay storage and per-transition error priorities."""
         super().__init__(env, capacity, rng, device)
-        self._epsilon = epsilon
+        if alpha < 0 or alpha > 1:
+            raise ValueError("alpha must be between [0, 1]")
+        self._alpha = alpha
+        if beta < 0 or beta > 1:
+            raise ValueError("beta must be between [0, 1]")
+        self._beta = beta
+        if priority_floor <= 0:
+            raise ValueError("priority floor must be positive")
+        self._priority_floor = priority_floor
         self._errors = np.empty(
             (self._capacity, 1),
             dtype=np.float32,
@@ -47,25 +57,37 @@ class PrioritisedReplayBuffer(ReplayBufferBase, IPriorityReplayBuffer):
         # Used to perform additional inserts following a preemptive increment.
         return (self._pointer_top - 1) % self._capacity
 
-    def _batch_indices(self, batch_size):
-        """Draw priority-weighted indices without replacement."""
-        # Each index is sampled relative to probability with
-        # no replacement so high priority experiences are not
-        # repeated sampled.
-
+    def _get_transition_probabilities(self) -> np.ndarray:
+        """Calculate transition probabilities"""
+        
         # NumPy requires the sampling-probability array to be 1D
-        priorities = self._errors[: self._buffer_size].reshape(-1)
-        priorities = np.maximum(priorities, self._epsilon)
+        priorities = self._errors[:self._buffer_size].reshape(-1)
+        priorities = np.power(priorities, self._alpha)
+        priorities = np.maximum(priorities, self._priority_floor)
         probabilities = priorities / priorities.sum() # P(i)
+        
+        return probabilities
+        
+    def _batch_indices(self, batch_size):
+        """Draw priority-weighted indices without replacement.
+        
+        Following description of PER component of LA3P: https://arxiv.org/pdf/2209.00532
+        
+        Alpha smoothening allows for configurable prioritized sampling.
+        alpha = 0 -> uniform, alpha = 1 -> max prioritized sampling.
+        
+        Priority floor is also configurable. All priorities below the floor 
+        are treated equally.
+        """
+    
+        probabilities = self._get_transition_probabilities()
 
         if batch_size > self._buffer_size:
             raise ValueError(
                 "batch_size cannot exceed buffer size when sampling without replacement"
             )
 
-        indices = self._rng.choice(
-            self._buffer_size, batch_size, replace=False, p=probabilities
-        )
+        indices = self._rng.choice(self._buffer_size, batch_size, replace=False if self._alpha != 0 else True, p=probabilities)
 
         return indices
 
@@ -98,7 +120,6 @@ class PrioritisedReplayBuffer(ReplayBufferBase, IPriorityReplayBuffer):
         Error is converted to relative probability prob(i) = error(i)/sum(errors)
         such that transitions with higher error are more likely to be sampled.
 
-
         """
         sample = super().select_batch(batch_size)
 
@@ -106,11 +127,9 @@ class PrioritisedReplayBuffer(ReplayBufferBase, IPriorityReplayBuffer):
         # Original PER paper anneals beta from 0.4 to 1.0 (full correction).
         # Since PER is simply introduced as an algorithmic variation here,
         # beta is fixed at 1.0 (full correction).
-        priorities = np.maximum(
-            self._errors[: self._buffer_size].reshape(-1), self._epsilon
-        )
-        probabilities = priorities[sample.indices] / priorities.sum()
-        sampling_weights = 1.0 / (self._buffer_size * probabilities)
+        all_probabilities = self._get_transition_probabilities()
+        batch_probabilities = all_probabilities[sample.indices]
+        sampling_weights = np.power(self._buffer_size * batch_probabilities, -self._beta)
         normalised_weights = sampling_weights / sampling_weights.max()
 
         weights = torch.as_tensor(

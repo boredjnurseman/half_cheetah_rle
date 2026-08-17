@@ -1,7 +1,6 @@
 """Metric logging utilities for TensorBoard monitoring, CSV export, and run completion tracking."""
 
 import csv
-import os
 from collections.abc import Mapping
 from pathlib import Path
 from types import TracebackType

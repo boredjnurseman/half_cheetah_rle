@@ -1,4 +1,4 @@
-"""Deterministic policy evaluation shared by SAC entry points."""
+"""Deterministic policy evaluation shared by all agent entry points."""
 
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -8,7 +8,7 @@ import numpy as np
 import torch
 
 from src.envs.factory import make_env
-from src.networks.sac import ActorNetwork
+from src.networks.actor_interface import IActor, IDetermActor, ISoftActor
 from src.utils.actions import scale_action
 
 
@@ -39,7 +39,7 @@ def evaluate_policy(
 
 
 def evaluate_actor(
-    actor: ActorNetwork,
+    actor: IActor,
     env_id: str,
     env_kwargs: dict[str, Any],
     action_low: np.ndarray,
@@ -51,6 +51,15 @@ def evaluate_actor(
     """Evaluate an actor deterministically in freshly seeded environments."""
     target_device = torch.device(device)
 
+    def actor_action(actor: IActor, obs: torch.Tensor) -> torch.Tensor:
+        if isinstance(actor, ISoftActor):
+            action, _ = actor(obs)
+        elif isinstance(actor, IDetermActor):
+            action = actor(obs)
+        else:
+            raise TypeError(f"unsupported actor type: {type(actor)}")
+        return action
+    
     def rollout(episode_seed: int) -> float:
         """Run and close one complete evaluation episode."""
         env = make_env(env_id, episode_seed, **env_kwargs)
@@ -64,8 +73,8 @@ def evaluate_actor(
                     device=target_device,
                 ).reshape(1, -1)
                 with torch.no_grad():
-                    mean, _ = actor(observation_tensor)
-                    normalised_action = torch.tanh(mean).squeeze(0).cpu().numpy()
+                    action = actor_action(actor, observation_tensor)
+                    normalised_action = torch.tanh(action).squeeze(0).cpu().numpy()
                 env_action = scale_action(
                     normalised_action,
                     action_low,

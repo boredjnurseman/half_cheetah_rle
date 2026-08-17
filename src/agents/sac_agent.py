@@ -2,39 +2,28 @@
 
 from copy import deepcopy
 from math import log
-from typing import NamedTuple
 
 import numpy as np
 import torch
 from numpy.typing import ArrayLike
 from torch import optim
 
-from src.networks.common import QNetwork
+from src.agents.update_result import SACUpdateResult
+from src.networks.common import QNetwork, polyak_update
 from src.networks.sac import (
     ActorNetwork,
     compute_actor_loss,
     compute_critic_loss,
     compute_td_target,
     compute_temperature_loss,
-    polyak_update,
     sample_action,
 )
 from src.utils.batch import Batch
 
-
-class SACUpdateResult(NamedTuple):
-    """Scalar diagnostics returned after one gradient update."""
-
-    critic_loss: float
-    q1_loss: float
-    q2_loss: float
-    actor_loss: float
-    temperature_loss: float
-    alpha: float
-    priority_errors: torch.Tensor
+from .agent_interface import ISoftAgent
 
 
-class SACAgent:
+class SACAgent(ISoftAgent):
     """Own SAC networks, optimisers, and update ordering."""
 
     def __init__(
