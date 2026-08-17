@@ -1,13 +1,20 @@
 """Report training completion across every algorithm/baseline arm.
 
-Scans the standard experiment roots (custom implementations under
-`outputs/experiments/half-cheetah`, SB3 baselines under
-`outputs/experiments/half-cheetah-sb3`) and, for each run directory found,
-classifies it as complete, in progress (a live `.lock` held by a running
-PID), or incomplete/stalled (present but neither), using the same
+Scans each arm's actual configured artifact root -- read from its own
+config file, not a hardcoded path guess -- and, for each run directory
+found, classifies it as complete, in progress (a live `.lock` held by a
+running PID), or incomplete/stalled (present but neither), using the same
 final-evaluation-row check `run_already_completed` uses elsewhere in this
 project. Run repeatedly during a long sweep instead of counting curves in
 TensorBoard by eye.
+
+Different algorithms' configs are not guaranteed to share an artifact
+root -- e.g. `configs/td3_half_cheetah.yaml` writes to
+`outputs/experiments/td3/half-cheetah`, not
+`outputs/experiments/half-cheetah` alongside SAC's. Deriving every root
+from its config, as below, means this stays correct if a config's root
+ever changes again, rather than needing another manual sync the next
+time that happens.
 """
 
 import argparse
@@ -20,6 +27,8 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
+
+from src.utils.config import load_training_config
 
 
 def _process_is_alive(pid: int) -> bool:
@@ -38,6 +47,18 @@ def _process_is_alive(pid: int) -> bool:
     return True
 
 
+def _sb3_root_for(config) -> Path:
+    """Mirror baselines/sb3/*_train.py's own `_sb3_artifact_root`.
+
+    Duplicated rather than imported: those modules import `stable_baselines3`
+    at module scope, which this reporting script has no need to pay for.
+    """
+    return config.artifact_root.parent / f"{config.artifact_root.name}-sb3"
+
+
+_sac_config = load_training_config("configs/sac_half_cheetah.yaml")
+_td3_config = load_training_config("configs/td3_half_cheetah.yaml")
+
 # {label: (search root, run-directory name prefix, expected total env steps,
 #          expected run count)}. The two custom arms sweep the full 2x2x2
 # factorial across 10 seeds (80 runs each); the SB3 baselines only ever
@@ -45,10 +66,10 @@ def _process_is_alive(pid: int) -> bool:
 # `compare_baselines.py`'s EXPERIMENT_SEEDS -- 80 would be the wrong
 # target for them, not just a smaller one.
 _ARMS: dict[str, tuple[Path, str, int, int]] = {
-    "sac": (Path("outputs/experiments/half-cheetah"), "sac_", 100_000, 80),
-    "td3": (Path("outputs/experiments/half-cheetah"), "td3_", 100_000, 80),
-    "sb3-sac": (Path("outputs/experiments/half-cheetah-sb3"), "sb3-sac_", 100_000, 10),
-    "sb3-td3": (Path("outputs/experiments/half-cheetah-sb3"), "sb3-td3_", 100_000, 10),
+    "sac": (_sac_config.artifact_root, "sac_", 100_000, 80),
+    "td3": (_td3_config.artifact_root, "td3_", 100_000, 80),
+    "sb3-sac": (_sb3_root_for(_sac_config), "sb3-sac_", 100_000, 10),
+    "sb3-td3": (_sb3_root_for(_td3_config), "sb3-td3_", 100_000, 10),
 }
 
 

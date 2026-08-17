@@ -41,6 +41,27 @@ def _match_algorithm(run_name: str) -> tuple[str, str] | None:
     return None
 
 
+def _default_roots() -> list[str]:
+    """Derive scan roots from each arm's own config, not a hardcoded guess.
+
+    Different algorithms' configs are not guaranteed to share an artifact
+    root -- `configs/td3_half_cheetah.yaml` writes to
+    `outputs/experiments/td3/half-cheetah`, not
+    `outputs/experiments/half-cheetah` alongside SAC's. A fixed default
+    list would silently miss an entire algorithm's runs the moment that's
+    true, exactly as it did here. Reading each root from `_ALGORITHM_CONFIGS`'
+    own config files means this stays correct if a root ever changes again.
+    """
+    roots: set[Path] = set()
+    for prefix, (_, config_path) in _ALGORITHM_CONFIGS.items():
+        config = load_training_config(config_path)
+        if prefix.startswith("sb3-"):
+            roots.add(config.artifact_root.parent / f"{config.artifact_root.name}-sb3")
+        else:
+            roots.add(config.artifact_root)
+    return sorted(str(root) for root in roots)
+
+
 def _space_dims(config: TrainingConfig) -> tuple[int, int]:
     """Return (obs_dim, action_dim) for `config.env_id`, without touching MuJoCo rendering."""
     import gymnasium as gym
@@ -106,19 +127,17 @@ def main() -> int:
     parser.add_argument(
         "--roots",
         nargs="+",
-        default=[
-            "outputs/experiments/half-cheetah",
-            "outputs/experiments/half-cheetah-sb3",
-        ],
-        help="Experiment roots to scan for run directories.",
+        default=None,
+        help="Experiment roots to scan (default: derived from each arm's own config).",
     )
     args = parser.parse_args()
+    roots = args.roots if args.roots is not None else _default_roots()
 
     config_cache: dict[str, TrainingConfig] = {}
     total_runs_touched = 0
     total_rows_written = 0
 
-    for root in map(Path, args.roots):
+    for root in map(Path, roots):
         if not root.is_dir():
             continue
         for run_dir in sorted(root.iterdir()):
