@@ -83,7 +83,14 @@ def _evaluate(
     )
 
 def train(config: TrainingConfig) -> TrainingResult:
-    """Run one TD3 experiment and retain the best plus scheduled policy snapshots."""
+    """Run one TD3 experiment with delayed actor and target updates.
+
+    The loop stores normalised actions, performs one or more critic updates
+    on each configured training trigger, and invokes the actor/target update
+    only on every ``policy_delay``-th critic update. Evaluation and checkpoint
+    milestones use the same deterministic actor and seeded environment schedule
+    as the other custom agents.
+    """
     
     seeds = derive_component_seeds(config.seed)
     seed_global_generators(seeds)
@@ -206,10 +213,15 @@ def train(config: TrainingConfig) -> TrainingResult:
             critic_updates = 0
             for step in range(1, config.total_steps + 1):
                 if step <= config.warmup_steps:
+                    # Warm-up explores uniformly before the deterministic
+                    # actor is used; replay still stores normalised actions.
                     normalised_action = sample_normalised_action(action_dim, action_rng)
                 else:
+                    # TD3 adds Gaussian exploration noise in select_action.
                     normalised_action = agent.select_action(observation)
-            
+
+                # Convert the actor/replay action from [-1, 1] to environment
+                # bounds only at the environment interface.
                 env_action = scale_action(
                     normalised_action,
                     action_low,
@@ -228,7 +240,7 @@ def train(config: TrainingConfig) -> TrainingResult:
                 episode_return += float(reward)
                 episode_length += 1
                 observation = next_observation
-            
+
                 if terminated or truncated:
                     writer.log(
                         "episode",
@@ -245,29 +257,33 @@ def train(config: TrainingConfig) -> TrainingResult:
                     # networks update every `policy_delay` critic updates
                     # regardless of episode boundaries).
 
-                # update critic separately
+                # Each trigger performs `update_every` fresh critic updates;
+                # critic_updates remains global so episode boundaries cannot
+                # reset the delayed-policy phase.
                 if (
                     len(replay) >= config.batch_size
                     and step >= config.warmup_steps
                     and step % config.update_every == 0
                 ):
                     # Pseudocode: "for u=1,...,update_frequency: B <- sample D;
-                    # ...". Each iteration draws its OWN fresh batch and runs
-                    # a full gradient step — update_every batches trained per
-                    # trigger, not one.
+                    # ...". Each iteration samples a fresh batch and performs
+                    # a complete twin-critic gradient step.
                     for _ in range(config.update_every):
                         sample = replay.select_batch(config.batch_size)
                         latest_critic_update = agent.update_critic(sample.batch, sample.weights)
                         critic_updates += 1
                         if use_prioritised_replay:
+                            # Refresh PER using detached TD-error magnitudes
+                            # from the same batch after its critic update.
                             replay.update_priorities(
                                 sample.indices, latest_critic_update.priority_errors
                             )
                         
-                        # update policy every x critic updates
+                        # Delay the actor and all target Polyak updates until
+                        # the configured number of critic updates has elapsed.
                         if critic_updates % policy_delay == 0:
                             latest_actor_update = agent.update_actor(sample.batch)
-                            
+
                 if latest_critic_update is not None and step % config.log_interval == 0:
                     _log_critic_update(writer, step, latest_critic_update)
                 
@@ -276,7 +292,9 @@ def train(config: TrainingConfig) -> TrainingResult:
                 
                 if not evaluation_due(step, config):
                     continue
-            
+
+                # Evaluation is deterministic and does not alter replay or
+                # update counters; checkpoints capture the current actor only.
                 evaluation = _evaluate(
                     agent,
                     config,
