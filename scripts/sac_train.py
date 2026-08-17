@@ -23,6 +23,7 @@ from src.utils.checkpoints import (
     save_policy_checkpoint,
     should_replace_best,
 )
+from src.utils.compute_cost import training_flops
 from src.utils.config import TrainingConfig, load_training_config
 from src.utils.evaluation import EvaluationResult, evaluate_actor
 from src.utils.metrics import MetricsWriter, run_already_completed
@@ -167,6 +168,7 @@ def train(config: TrainingConfig) -> TrainingResult:
                     "std_return": initial_evaluation.std_return,
                 },
             )
+            writer.log("compute", 0, {"cumulative_flops": 0})
             initial_milestone = milestone_checkpoint_path(
                 config.milestone_checkpoint_dir,
                 0,
@@ -268,6 +270,21 @@ def train(config: TrainingConfig) -> TrainingResult:
                     {
                         "mean_return": evaluation.mean_return,
                         "std_return": evaluation.std_return,
+                    },
+                )
+                writer.log(
+                    "compute",
+                    step,
+                    {
+                        "cumulative_flops": training_flops(
+                            "sac",
+                            obs_dim,
+                            action_dim,
+                            config.hidden_dims,
+                            config.batch_size,
+                            config.warmup_steps,
+                            step,
+                        ),
                     },
                 )
                 if step in config.milestone_steps:
