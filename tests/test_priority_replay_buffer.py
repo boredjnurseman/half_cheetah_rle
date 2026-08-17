@@ -29,11 +29,11 @@ def test_prioritized_buffer_with_invalid_beta_fails():
     with pytest.raises(ValueError):
         PrioritisedReplayBuffer(env, capacity=10, beta=-2)
         
-def test_prioritized_buffer_with_invalid_priority_floor_fails():
+def test_prioritized_buffer_with_invalid_epsilon_fails():
     env = DummyEnv()
-    
+
     with pytest.raises(ValueError):
-        PrioritisedReplayBuffer(env, capacity=10, priority_floor=-1)
+        PrioritisedReplayBuffer(env, capacity=10, epsilon=-1)
 
 # happy path
 def test_prioritized_buffer_initialisation(buffer):

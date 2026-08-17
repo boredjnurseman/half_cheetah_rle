@@ -17,7 +17,7 @@ class PrioritisedReplayBuffer(ReplayBufferBase, IPriorityReplayBuffer):
         capacity: int,
         alpha: float = 0.6,
         beta: float = 1,
-        priority_floor: float = 1.0,
+        epsilon: float = 1e-6,
         rng: np.random.Generator | None = None,
         device: torch.device | str | None = None,
     ):
@@ -29,9 +29,9 @@ class PrioritisedReplayBuffer(ReplayBufferBase, IPriorityReplayBuffer):
         if beta < 0 or beta > 1:
             raise ValueError("beta must be between [0, 1]")
         self._beta = beta
-        if priority_floor <= 0:
-            raise ValueError("priority floor must be positive")
-        self._priority_floor = priority_floor
+        if epsilon <= 0:
+            raise ValueError("epsilon must be positive")
+        self._epsilon = epsilon
         self._errors = np.empty(
             (self._capacity, 1),
             dtype=np.float32,
@@ -58,36 +58,39 @@ class PrioritisedReplayBuffer(ReplayBufferBase, IPriorityReplayBuffer):
         return (self._pointer_top - 1) % self._capacity
 
     def _get_transition_probabilities(self) -> np.ndarray:
-        """Calculate transition probabilities"""
-        
+        """Calculate transition probabilities: P(i) = p_i^alpha / sum_k p_k^alpha.
+
+        p_i = |error_i| + epsilon, following Schaul et al. (2015)
+        "Prioritized Experience Replay". epsilon is added to the raw
+        error *before* the alpha exponent, purely to keep a zero-error
+        transition from getting exactly zero probability -- it is not a
+        floor on the exponentiated priority. Alpha interpolates between
+        uniform (alpha=0) and fully error-proportional (alpha=1)
+        sampling; `self._errors` is already non-negative by construction
+        (see `add_sample`/`update_priorities`), so no further `abs()` is
+        needed here.
+        """
         # NumPy requires the sampling-probability array to be 1D
         priorities = self._errors[:self._buffer_size].reshape(-1)
-        priorities = np.power(priorities, self._alpha)
-        priorities = np.maximum(priorities, self._priority_floor)
-        probabilities = priorities / priorities.sum() # P(i)
-        
+        priorities = np.power(priorities + self._epsilon, self._alpha)
+        probabilities = priorities / priorities.sum()  # P(i)
+
         return probabilities
-        
+
     def _batch_indices(self, batch_size):
-        """Draw priority-weighted indices without replacement.
-        
-        Following description of PER component of LA3P: https://arxiv.org/pdf/2209.00532
-        
-        Alpha smoothening allows for configurable prioritized sampling.
-        alpha = 0 -> uniform, alpha = 1 -> max prioritized sampling.
-        
-        Priority floor is also configurable. All priorities below the floor 
-        are treated equally.
+        """Draw priority-weighted indices with replacement.
+
+        Matches Schaul et al.'s own proportional-variant sampling (and
+        common reference implementations), which draw each of the
+        `batch_size` indices independently rather than excluding
+        previously-drawn ones -- so `batch_size` may exceed the current
+        buffer size.
         """
-    
         probabilities = self._get_transition_probabilities()
 
-        if batch_size > self._buffer_size:
-            raise ValueError(
-                "batch_size cannot exceed buffer size when sampling without replacement"
-            )
-
-        indices = self._rng.choice(self._buffer_size, batch_size, replace=False if self._alpha != 0 else True, p=probabilities)
+        indices = self._rng.choice(
+            self._buffer_size, batch_size, replace=True, p=probabilities
+        )
 
         return indices
 
