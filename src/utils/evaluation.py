@@ -52,14 +52,25 @@ def evaluate_actor(
     target_device = torch.device(device)
 
     def actor_action(actor: IActor, obs: torch.Tensor) -> torch.Tensor:
+        """Return a deterministic, tanh-bounded action in [-1, 1] for `obs`.
+
+        SAC's actor returns (mean, log_std) -- the raw, pre-squash
+        Gaussian parameters -- so the mean is squashed here to get a
+        deterministic action. DDPG/TD3 actors already apply tanh as
+        their own output activation, so their return value needs no
+        further squashing: applying tanh a second time would compress
+        the achievable action range to roughly +/-0.76 instead of +/-1,
+        systematically biasing evaluation returns low. Mirrors
+        `checkpoints.py::LoadedPolicy.select_action`'s dispatch.
+        """
         if isinstance(actor, ISoftActor):
-            action, _ = actor(obs)
+            mean, _ = actor(obs)
+            return torch.tanh(mean)
         elif isinstance(actor, IDetermActor):
-            action = actor(obs)
+            return actor(obs)
         else:
             raise TypeError(f"unsupported actor type: {type(actor)}")
-        return action
-    
+
     def rollout(episode_seed: int) -> float:
         """Run and close one complete evaluation episode."""
         env = make_env(env_id, episode_seed, **env_kwargs)
@@ -73,8 +84,12 @@ def evaluate_actor(
                     device=target_device,
                 ).reshape(1, -1)
                 with torch.no_grad():
-                    action = actor_action(actor, observation_tensor)
-                    normalised_action = torch.tanh(action).squeeze(0).cpu().numpy()
+                    normalised_action = (
+                        actor_action(actor, observation_tensor)
+                        .squeeze(0)
+                        .cpu()
+                        .numpy()
+                    )
                 env_action = scale_action(
                     normalised_action,
                     action_low,

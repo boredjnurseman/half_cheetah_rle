@@ -68,6 +68,17 @@ uv run python scripts/sac_visualise.py \
   --output-dir outputs/videos/half-cheetah/sac_uniform_relu_500336
 ```
 
+Every training run — SAC, DDPG, TD3, and their Stable-Baselines3
+counterparts — also logs a `compute/cumulative_flops` metric alongside
+`evaluation/mean_return`, viewable in the same TensorBoard session. This
+is a machine- and wall-clock-independent measure of training cost —
+computed analytically from network architecture and each algorithm's
+update schedule (see `src/utils/compute_cost.py`), rather than measured
+from elapsed time, so it is unaffected by which machine a run executed on
+or by other processes competing for the same CPU. Because our own agents
+and their SB3 counterparts share the same architecture and update
+cadence, the metric is directly comparable across both.
+
 ### Full ten-seed sweep
 
 `--seed` overrides the YAML's seed on any SAC entry point. The commands below

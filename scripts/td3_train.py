@@ -24,6 +24,7 @@ from src.utils.checkpoints import (
     save_policy_checkpoint,
     should_replace_best,
 )
+from src.utils.compute_cost import training_flops
 from src.utils.config import TrainingConfig, load_training_config
 from src.utils.evaluation import EvaluationResult, evaluate_actor
 from src.utils.metrics import MetricsWriter, run_already_completed
@@ -174,6 +175,7 @@ def train(config: TrainingConfig) -> TrainingResult:
                     "std_return": initial_evaluation.std_return,
                 },
             )
+            writer.log("compute", 0, {"cumulative_flops": 0})
             initial_milestone = milestone_checkpoint_path(
                 config.milestone_checkpoint_dir,
                 0,
@@ -236,8 +238,13 @@ def train(config: TrainingConfig) -> TrainingResult:
                     observation, _ = env.reset()
                     episode_return = 0.0
                     episode_length = 0
-                    critic_updates = 0
-            
+                    # critic_updates is NOT reset here: the policy-delay
+                    # schedule counts critic updates globally across the
+                    # whole training run, not per episode (see TD3's
+                    # "delayed policy updates" -- the actor and target
+                    # networks update every `policy_delay` critic updates
+                    # regardless of episode boundaries).
+
                 # update critic separately
                 if (
                     len(replay) >= config.batch_size
@@ -286,6 +293,22 @@ def train(config: TrainingConfig) -> TrainingResult:
                         "std_return": evaluation.std_return,
                     },
                 )
+                writer.log(
+                    "compute",
+                    step,
+                    {
+                        "cumulative_flops": training_flops(
+                            "td3",
+                            obs_dim,
+                            action_dim,
+                            config.hidden_dims,
+                            config.batch_size,
+                            config.warmup_steps,
+                            step,
+                            policy_delay=policy_delay,
+                        ),
+                    },
+                )
                 if step in config.milestone_steps:
                     path = milestone_checkpoint_path(
                         config.milestone_checkpoint_dir,
@@ -330,7 +353,7 @@ def train(config: TrainingConfig) -> TrainingResult:
 def main() -> None:
     """Parse a YAML preset and print a compact experiment summary."""
     parser = argparse.ArgumentParser(
-        description="Train DDPG with uniform replay and policy milestones"
+        description="Train TD3 with uniform replay and policy milestones"
     )
     parser.add_argument("--config", type=Path, required=True)
     parser.add_argument(
@@ -353,7 +376,7 @@ def main() -> None:
     args = parser.parse_args()
 
     config = load_training_config(args.config)
-    overrides: dict[str, object] = {"algorithm": "ddpg"}
+    overrides: dict[str, object] = {"algorithm": "td3"}
     if args.seed is not None:
         overrides["seed"] = args.seed
     if args.activation is not None:

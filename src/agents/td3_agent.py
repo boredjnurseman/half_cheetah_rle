@@ -64,8 +64,14 @@ def compute_critic_loss(
     q2_loss = (sample_weights * q2_elementwise_loss).mean()
     
     # per-transition priority: average of both critics' error magnitude.
-    # detached since this is not a part of the backward pass
-    priority_errors = 0.5 * ((current_q1 - td_target).detach() + (current_q2 - td_target).detach())
+    # Detached since this is not a part of the backward pass. Absolute
+    # value is essential here, not cosmetic: without it, a critic that
+    # overestimates and one that underestimates by similar amounts (e.g.
+    # +3 and -3) would average to a near-zero priority despite both
+    # critics being equally wrong about this transition.
+    priority_errors = 0.5 * (
+        (current_q1 - td_target).detach().abs() + (current_q2 - td_target).detach().abs()
+    )
     
     return q1_loss, q2_loss, priority_errors
 
@@ -178,8 +184,11 @@ class TD3Agent(IDDAgent):
         return action.squeeze(0).cpu().numpy()
     
     def update(self, batch, weight):
-        # not implemented for delayed agents
-        return super().update(batch, weight)
+        raise NotImplementedError(
+            "TD3Agent splits updates into update_critic/update_actor so the "
+            "caller can apply the policy-delay schedule; call those "
+            "directly instead of update()."
+        )
     
     def update_critic(self, batch: Batch, weights: torch.Tensor) -> CriticUpdateResult:
         batch = Batch(*(tensor.to(self.device) for tensor in batch))
@@ -241,7 +250,7 @@ class TD3Agent(IDDAgent):
                 param.requires_grad = True
         
         # update targets now
-        # θ_targ_i ← ρ·θ_targ_i + (1-τ)·θ_i.
+        # θ_targ_i ← (1-τ)·θ_targ_i + τ·θ_i (see `polyak_update`).
         polyak_update(self.target_q1, self.q1, self.tau)
         polyak_update(self.target_q2, self.q2, self.tau)
         polyak_update(self.target_actor, self.actor, self.tau)

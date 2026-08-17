@@ -168,7 +168,7 @@ def main() -> None:
     args = parser.parse_args()
 
     config = load_training_config(args.config)
-    overrides: dict[str, object] = {"algorithm": "sb3"}
+    overrides: dict[str, object] = {"algorithm": "sb3-sac"}
     if args.seed is not None:
         overrides["seed"] = args.seed
     if args.activation is not None:

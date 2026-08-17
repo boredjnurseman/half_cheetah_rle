@@ -78,8 +78,23 @@ def run_paired_comparison(
     seeds: tuple[int, ...] = EXPERIMENT_SEEDS,
     milestones: tuple[int, ...] = MILESTONES,
     algorithm_label: str = "SAC",
+    custom_run_name_prefix: str = "sac_uniform_relu",
+    sb3_run_name_prefix: str = "sb3-sac_uniform_relu",
 ) -> tuple[list[dict[str, Any]], str]:
     """Compute paired differences across seeds at every milestone checkpoint.
+
+    custom_run_name_prefix, sb3_run_name_prefix: the run-directory
+    prefixes for each arm, matching this project's
+    `{algorithm}_{replay_sampling}_{activation}` naming convention (see
+    `run_subdirectory_name`). These are NOT the same string: the custom
+    side is tagged by its own algorithm (`sac_uniform_relu`,
+    `td3_uniform_relu`), while each SB3 baseline script tags its own
+    runs distinctly (`sb3-sac_uniform_relu` for the SAC baseline,
+    `sb3-td3_uniform_relu` for the TD3 baseline -- see
+    `baselines/sb3/train.py`/`td3_train.py`'s `algorithm` override).
+    Defaults match the existing SAC comparison exactly, so calling this
+    with no overrides reproduces prior behaviour unchanged; other
+    algorithms must pass both prefixes explicitly.
 
     Returns:
         Tuple of (list of summary dicts per milestone, formatted Markdown table).
@@ -101,8 +116,8 @@ def run_paired_comparison(
 
         for seed in seeds:
             # Construct run paths for both Custom and SB3 arms matching naming convention
-            custom_csv = custom_root / f"sac_uniform_relu_{seed}" / "metrics" / "training.csv"
-            sb3_csv = sb3_root / f"sac_uniform_relu_{seed}" / "metrics" / "training.csv"
+            custom_csv = custom_root / f"{custom_run_name_prefix}_{seed}" / "metrics" / "training.csv"
+            sb3_csv = sb3_root / f"{sb3_run_name_prefix}_{seed}" / "metrics" / "training.csv"
 
             custom_metrics = read_checkpoint_metrics(custom_csv).get(step, {})
             sb3_metrics = read_checkpoint_metrics(sb3_csv).get(step, {})
@@ -150,6 +165,17 @@ def run_paired_comparison(
     return summary_rows, markdown_text
 
 
+# Each SB3 baseline script tags its own runs distinctly (see
+# `baselines/sb3/train.py`/`td3_train.py`'s `algorithm` override), so the
+# SB3-side prefix cannot be derived from `--algorithm` by a fixed rule —
+# it must be looked up per algorithm. DDPG's SB3 baseline does not exist
+# yet, so it is intentionally absent here rather than guessed.
+_KNOWN_RUN_NAME_PREFIXES: dict[str, tuple[str, str]] = {
+    "SAC": ("sac_uniform_relu", "sb3-sac_uniform_relu"),
+    "TD3": ("td3_uniform_relu", "sb3-td3_uniform_relu"),
+}
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         description="Compute 10-seed paired differences between Custom RL Agent and SB3 Baseline"
@@ -176,13 +202,42 @@ def main() -> None:
         "--algorithm",
         type=str,
         default="SAC",
-        help="Algorithm label (SAC or DDPG)",
+        choices=sorted(_KNOWN_RUN_NAME_PREFIXES) + ["custom"],
+        help=(
+            "Algorithm label. SAC/TD3 derive both run-directory prefixes "
+            "automatically; pass 'custom' with --custom-prefix/--sb3-prefix "
+            "set explicitly for anything else (e.g. DDPG, once its SB3 "
+            "baseline exists)."
+        ),
+    )
+    parser.add_argument(
+        "--custom-prefix",
+        type=str,
+        default=None,
+        help="Override the custom-side run-directory prefix (required with --algorithm custom).",
+    )
+    parser.add_argument(
+        "--sb3-prefix",
+        type=str,
+        default=None,
+        help="Override the SB3-side run-directory prefix (required with --algorithm custom).",
     )
     args = parser.parse_args()
+
+    if args.algorithm == "custom":
+        if args.custom_prefix is None or args.sb3_prefix is None:
+            parser.error("--algorithm custom requires both --custom-prefix and --sb3-prefix")
+        custom_prefix, sb3_prefix = args.custom_prefix, args.sb3_prefix
+    else:
+        custom_prefix, sb3_prefix = _KNOWN_RUN_NAME_PREFIXES[args.algorithm]
+        custom_prefix = args.custom_prefix or custom_prefix
+        sb3_prefix = args.sb3_prefix or sb3_prefix
 
     summary_rows, markdown_table = run_paired_comparison(
         custom_root=args.custom_root,
         sb3_root=args.sb3_root,
+        custom_run_name_prefix=custom_prefix,
+        sb3_run_name_prefix=sb3_prefix,
         algorithm_label=args.algorithm,
     )
 
