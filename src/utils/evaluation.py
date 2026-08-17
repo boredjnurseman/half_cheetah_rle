@@ -1,4 +1,4 @@
-"""Deterministic policy evaluation shared by SAC entry points."""
+"""Deterministic policy evaluation shared by all agent entry points."""
 
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -8,7 +8,7 @@ import numpy as np
 import torch
 
 from src.envs.factory import make_env
-from src.networks.sac import ActorNetwork
+from src.networks.actor_interface import IActor, IDetermActor, ISoftActor
 from src.utils.actions import scale_action
 
 
@@ -39,7 +39,7 @@ def evaluate_policy(
 
 
 def evaluate_actor(
-    actor: ActorNetwork,
+    actor: IActor,
     env_id: str,
     env_kwargs: dict[str, Any],
     action_low: np.ndarray,
@@ -50,6 +50,26 @@ def evaluate_actor(
 ) -> EvaluationResult:
     """Evaluate an actor deterministically in freshly seeded environments."""
     target_device = torch.device(device)
+
+    def actor_action(actor: IActor, obs: torch.Tensor) -> torch.Tensor:
+        """Return a deterministic, tanh-bounded action in [-1, 1] for `obs`.
+
+        SAC's actor returns (mean, log_std) -- the raw, pre-squash
+        Gaussian parameters -- so the mean is squashed here to get a
+        deterministic action. DDPG/TD3 actors already apply tanh as
+        their own output activation, so their return value needs no
+        further squashing: applying tanh a second time would compress
+        the achievable action range to roughly +/-0.76 instead of +/-1,
+        systematically biasing evaluation returns low. Mirrors
+        `checkpoints.py::LoadedPolicy.select_action`'s dispatch.
+        """
+        if isinstance(actor, ISoftActor):
+            mean, _ = actor(obs)
+            return torch.tanh(mean)
+        elif isinstance(actor, IDetermActor):
+            return actor(obs)
+        else:
+            raise TypeError(f"unsupported actor type: {type(actor)}")
 
     def rollout(episode_seed: int) -> float:
         """Run and close one complete evaluation episode."""
@@ -64,8 +84,12 @@ def evaluate_actor(
                     device=target_device,
                 ).reshape(1, -1)
                 with torch.no_grad():
-                    mean, _ = actor(observation_tensor)
-                    normalised_action = torch.tanh(mean).squeeze(0).cpu().numpy()
+                    normalised_action = (
+                        actor_action(actor, observation_tensor)
+                        .squeeze(0)
+                        .cpu()
+                        .numpy()
+                    )
                 env_action = scale_action(
                     normalised_action,
                     action_low,

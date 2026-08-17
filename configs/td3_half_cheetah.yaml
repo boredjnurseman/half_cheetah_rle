@@ -1,0 +1,18 @@
+env_id: "HalfCheetah-v5"
+seed: 500336
+env_kwargs: {}
+cuda: false
+model: {hidden_dims: [256, 256], activation: "relu"}
+optimiser: {actor_lr: 0.0003, critic_lr: 0.0003, alpha_lr: 0.0003}
+td3: {gamma: 0.99, tau: 0.005, noise_seed: 42, act_noise: 0.1, target_noise: 0.2, noise_clip: 0.5, policy_delay: 2, critic_loss: "mse"}
+training:
+  replay_capacity: 1000000
+  replay_sampling: "uniform"
+  batch_size: 256
+  warmup_steps: 10000
+  total_steps: 100000
+  update_every: 1
+  log_interval: 100
+  milestone_steps: [0, 20000, 40000, 60000, 80000, 100000]
+evaluation: {interval: 5000, episodes: 5}
+artifacts: {root: "outputs/experiments/td3/half-cheetah"}

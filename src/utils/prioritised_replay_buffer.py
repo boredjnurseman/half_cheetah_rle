@@ -15,12 +15,22 @@ class PrioritisedReplayBuffer(ReplayBufferBase, IPriorityReplayBuffer):
         self,
         env,
         capacity: int,
-        epsilon: np.float32 = 1e-6,
+        alpha: float = 0.6,
+        beta: float = 1,
+        epsilon: float = 1e-6,
         rng: np.random.Generator | None = None,
         device: torch.device | str | None = None,
     ):
         """Initialise replay storage and per-transition error priorities."""
         super().__init__(env, capacity, rng, device)
+        if alpha < 0 or alpha > 1:
+            raise ValueError("alpha must be between [0, 1]")
+        self._alpha = alpha
+        if beta < 0 or beta > 1:
+            raise ValueError("beta must be between [0, 1]")
+        self._beta = beta
+        if epsilon <= 0:
+            raise ValueError("epsilon must be positive")
         self._epsilon = epsilon
         self._errors = np.empty(
             (self._capacity, 1),
@@ -47,24 +57,39 @@ class PrioritisedReplayBuffer(ReplayBufferBase, IPriorityReplayBuffer):
         # Used to perform additional inserts following a preemptive increment.
         return (self._pointer_top - 1) % self._capacity
 
-    def _batch_indices(self, batch_size):
-        """Draw priority-weighted indices without replacement."""
-        # Each index is sampled relative to probability with
-        # no replacement so high priority experiences are not
-        # repeated sampled.
+    def _get_transition_probabilities(self) -> np.ndarray:
+        """Calculate transition probabilities: P(i) = p_i^alpha / sum_k p_k^alpha.
 
+        p_i = |error_i| + epsilon, following Schaul et al. (2015)
+        "Prioritized Experience Replay". epsilon is added to the raw
+        error *before* the alpha exponent, purely to keep a zero-error
+        transition from getting exactly zero probability -- it is not a
+        floor on the exponentiated priority. Alpha interpolates between
+        uniform (alpha=0) and fully error-proportional (alpha=1)
+        sampling; `self._errors` is already non-negative by construction
+        (see `add_sample`/`update_priorities`), so no further `abs()` is
+        needed here.
+        """
         # NumPy requires the sampling-probability array to be 1D
-        priorities = self._errors[: self._buffer_size].reshape(-1)
-        priorities = np.maximum(priorities, self._epsilon)
-        probabilities = priorities / priorities.sum() # P(i)
+        priorities = self._errors[:self._buffer_size].reshape(-1)
+        priorities = np.power(priorities + self._epsilon, self._alpha)
+        probabilities = priorities / priorities.sum()  # P(i)
 
-        if batch_size > self._buffer_size:
-            raise ValueError(
-                "batch_size cannot exceed buffer size when sampling without replacement"
-            )
+        return probabilities
+
+    def _batch_indices(self, batch_size):
+        """Draw priority-weighted indices with replacement.
+
+        Matches Schaul et al.'s own proportional-variant sampling (and
+        common reference implementations), which draw each of the
+        `batch_size` indices independently rather than excluding
+        previously-drawn ones -- so `batch_size` may exceed the current
+        buffer size.
+        """
+        probabilities = self._get_transition_probabilities()
 
         indices = self._rng.choice(
-            self._buffer_size, batch_size, replace=False, p=probabilities
+            self._buffer_size, batch_size, replace=True, p=probabilities
         )
 
         return indices
@@ -98,7 +123,6 @@ class PrioritisedReplayBuffer(ReplayBufferBase, IPriorityReplayBuffer):
         Error is converted to relative probability prob(i) = error(i)/sum(errors)
         such that transitions with higher error are more likely to be sampled.
 
-
         """
         sample = super().select_batch(batch_size)
 
@@ -106,11 +130,9 @@ class PrioritisedReplayBuffer(ReplayBufferBase, IPriorityReplayBuffer):
         # Original PER paper anneals beta from 0.4 to 1.0 (full correction).
         # Since PER is simply introduced as an algorithmic variation here,
         # beta is fixed at 1.0 (full correction).
-        priorities = np.maximum(
-            self._errors[: self._buffer_size].reshape(-1), self._epsilon
-        )
-        probabilities = priorities[sample.indices] / priorities.sum()
-        sampling_weights = 1.0 / (self._buffer_size * probabilities)
+        all_probabilities = self._get_transition_probabilities()
+        batch_probabilities = all_probabilities[sample.indices]
+        sampling_weights = np.power(self._buffer_size * batch_probabilities, -self._beta)
         normalised_weights = sampling_weights / sampling_weights.max()
 
         weights = torch.as_tensor(

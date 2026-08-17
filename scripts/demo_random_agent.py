@@ -47,7 +47,7 @@ def main() -> None:
         return np.random.uniform(-1.0, 1.0, size=(6,)).astype(np.float32)
 
     video_output_path = output_dir / "untrained_baseline" / "videos" / "untrained_agent_demo.mp4"
-    metrics, frames = evaluate_agent(
+    metrics, _ = evaluate_agent(
         select_action_fn=random_policy,
         env_name="HalfCheetah-v5",
         num_episodes=3,

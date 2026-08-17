@@ -9,7 +9,6 @@ import pytest
 
 from baselines.sb3.compare_baselines import (
     calculate_statistics,
-    read_checkpoint_metrics,
     run_paired_comparison,
 )
 from baselines.sb3.config import sb3_kwargs
@@ -80,9 +79,13 @@ def test_run_paired_comparison_with_synthetic_csvs(tmp_path: Path):
             writer.writerow([0, "evaluation", "mean_return", 50.0 + (seed - 500324)])
             writer.writerow([20000, "evaluation", "mean_return", 500.0 + (seed - 500324)])
 
-    # Create synthetic training.csv files for SB3 baseline runs
+    # Create synthetic training.csv files for SB3 baseline runs. This uses
+    # a DIFFERENT prefix from the custom side ("sb3-sac_uniform_relu", not
+    # "sac_uniform_relu") -- the two arms are tagged distinctly by
+    # `baselines/sb3/train.py`'s own `algorithm` override (`"sb3-sac"`),
+    # matching the real directory names both scripts actually produce.
     for seed in seeds:
-        sb3_dir = sb3_root / f"sac_uniform_relu_{seed}" / "metrics"
+        sb3_dir = sb3_root / f"sb3-sac_uniform_relu_{seed}" / "metrics"
         sb3_dir.mkdir(parents=True, exist_ok=True)
         with (sb3_dir / "training.csv").open("w", newline="") as f:
             writer = csv.writer(f)

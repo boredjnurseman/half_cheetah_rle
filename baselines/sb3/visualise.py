@@ -1,6 +1,6 @@
 """Render deterministic SB3 SAC baseline rollouts to one or several videos.
 
-Mirrors scripts/sac_visualise.py, with two differences: milestone files are
+Mirrors scripts/visualise_checkpoint.py, with two differences: milestone files are
 matched as `.zip` (SB3's native format) not `.pt`, and the rollout does NOT
 call scale_action — SB3's model.predict() already returns actions in the
 environment's real bounds, unlike our own ActorNetwork.select_action, which

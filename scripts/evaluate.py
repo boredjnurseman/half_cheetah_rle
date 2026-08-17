@@ -1,8 +1,9 @@
 """Deterministic agent evaluation loop and rollout video renderer."""
 
 import argparse
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 import gymnasium as gym
 import numpy as np
@@ -60,7 +61,7 @@ def evaluate_agent(
         # Rollout episode step-by-step using greedy deterministic actions
         while not (terminated or truncated):
             action = select_action_fn(obs)
-            obs, reward, terminated, truncated, info = env.step(action)
+            obs, _, terminated, truncated, info = env.step(action)
 
             # Capture rendered 3D camera frame for Episode 1
             if ep_idx == 0 and video_path is not None and render_mode == "rgb_array":

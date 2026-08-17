@@ -1,6 +1,5 @@
 """Gymnasium environment wrappers for RL evaluation and reward decomposition."""
 
-import typing
 from typing import Any
 
 import gymnasium as gym

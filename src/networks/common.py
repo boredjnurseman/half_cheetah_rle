@@ -40,6 +40,23 @@ def get_activation_builder(name: str) -> Callable[[], nn.Module]:
     # fresh activation instance for every hidden layer.
     return _ACTIVATIONS[key]
 
+def polyak_update(target_net: nn.Module, online_net: nn.Module, tau: float) -> None:
+    """Apply θ_target ← (1 - τ)θ_target + τθ_online.
+
+    target_net (θ_target): frozen network read by `compute_td_target`;
+        nudged toward `online_net` each call, never trained by backprop.
+    online_net (θ_online): the live, gradient-trained network being tracked.
+    tau (τ): smoothing coefficient — how much of `online_net` blends in
+        per call.
+    """
+    if not 0.0 <= tau <= 1.0:
+        raise ValueError("tau must be between 0 and 1.")
+
+    with torch.no_grad():
+        for target_param, online_param in zip(
+            target_net.parameters(), online_net.parameters(), strict=True
+        ):
+            target_param.lerp_(online_param, tau)
 
 class QNetwork(nn.Module):
     """MLP critic estimating Q(s, a) for continuous-control agents.

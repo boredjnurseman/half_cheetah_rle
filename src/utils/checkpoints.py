@@ -1,13 +1,11 @@
 """Atomic PyTorch checkpoint saving and loading manager and evaluation policy serialisation.
 
 Checkpoints are tagged with an ``algorithm`` field so a shared save/load
-pipeline can serve multiple actor-critic implementations. Only SAC is
-implemented today; the DDPG branch in `load_policy_checkpoint` is the
-intended extension point once its actor network exists.
+pipeline can serve multiple actor-critic implementations.
 """
 
-from dataclasses import dataclass
 import os
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -15,6 +13,8 @@ import numpy as np
 import torch
 from numpy.typing import ArrayLike
 
+from src.networks.actor_interface import IActor, IDetermActor, ISoftActor
+from src.networks.ddpg import DDActorNetwork
 from src.networks.sac import ActorNetwork
 from src.utils.config import TrainingConfig
 
@@ -132,7 +132,7 @@ class HasActor(Protocol):
 class LoadedPolicy:
     """Reconstructed actor and metadata required for deterministic rollouts."""
 
-    actor: ActorNetwork
+    actor: IActor
     algorithm: str
     env_id: str
     env_kwargs: dict[str, Any]
@@ -148,8 +148,17 @@ class LoadedPolicy:
             obs, dtype=torch.float32, device=self.device
         ).reshape(1, -1)
         with torch.no_grad():
-            mean, _ = self.actor(obs_tensor)
-            action = torch.tanh(mean)
+            if isinstance(self.actor, ISoftActor):
+                mean, _ = self.actor(obs_tensor)
+                action = torch.tanh(mean)
+            elif isinstance(self.actor, IDetermActor):
+                mean = self.actor(obs_tensor)
+                
+                # already normalised output
+                action = mean 
+            else:
+                raise TypeError(f"unsupported actor type: {type(self.actor)}")
+            
         return action.squeeze(0).cpu().numpy()
 
 
@@ -217,10 +226,14 @@ def load_policy_checkpoint(
                 activation=str(payload["activation"]),
             ).to(target_device)
             actor.load_state_dict(payload["actor_state_dict"])
-        elif algorithm == "ddpg":
-            raise NotImplementedError(
-                "DDPG checkpoint loading is not implemented yet."
-            )
+        elif algorithm in ["ddpg", "td3"]:
+            actor = DDActorNetwork(
+                int(payload["obs_dim"]),
+                int(payload["action_dim"]),
+                [int(width) for width in payload["hidden_dims"]],
+                activation=str(payload["activation"]),
+            ).to(target_device)
+            actor.load_state_dict(payload["actor_state_dict"])
         else:
             raise ValueError(f"Unknown checkpoint algorithm: {algorithm!r}")
 

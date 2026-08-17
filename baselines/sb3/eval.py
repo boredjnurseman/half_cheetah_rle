@@ -1,6 +1,6 @@
 """Evaluate a saved SB3 SAC baseline checkpoint deterministically.
 
-Mirrors scripts/sac_eval.py's CLI shape, but loads via SB3's own
+Mirrors scripts/eval_checkpoint.py's CLI shape, but loads via SB3's own
 SAC.load(...) instead of load_policy_checkpoint(...): the two checkpoint
 formats aren't interchangeable (see baselines/sb3/train.py's module
 docstring for why). Because SB3's .zip doesn't carry our env_id/env_kwargs
