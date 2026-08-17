@@ -91,7 +91,7 @@ def run_paired_comparison(
     `td3_uniform_relu`), while each SB3 baseline script tags its own
     runs distinctly (`sb3-sac_uniform_relu` for the SAC baseline,
     `sb3-td3_uniform_relu` for the TD3 baseline -- see
-    `baselines/sb3/train.py`/`td3_train.py`'s `algorithm` override).
+    `baselines/sb3/sac_train.py`/`td3_train.py`'s `algorithm` override).
     Defaults match the existing SAC comparison exactly, so calling this
     with no overrides reproduces prior behaviour unchanged; other
     algorithms must pass both prefixes explicitly.
@@ -166,7 +166,7 @@ def run_paired_comparison(
 
 
 # Each SB3 baseline script tags its own runs distinctly (see
-# `baselines/sb3/train.py`/`td3_train.py`'s `algorithm` override), so the
+# `baselines/sb3/sac_train.py`/`td3_train.py`'s `algorithm` override), so the
 # SB3-side prefix cannot be derived from `--algorithm` by a fixed rule —
 # it must be looked up per algorithm. DDPG's SB3 baseline does not exist
 # yet, so it is intentionally absent here rather than guessed.

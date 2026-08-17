@@ -199,7 +199,7 @@ def training_flops(
     `scripts/sac_train.py`'s own comment on this), so the two cancel out
     to ~1 gradient step per env step after warmup; SB3's baselines use
     the matching `train_freq=1, gradient_steps=1` convention (see
-    `baselines/sb3/config.py`/`td3_config.py`), so this same function
+    `baselines/sb3/sac_config.py`/`td3_config.py`), so this same function
     applies unchanged to the SB3 arms too.
 
     algorithm: one of "sac", "ddpg", "td3" (case-insensitive).

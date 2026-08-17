@@ -2,7 +2,7 @@
 
 Mirrors scripts/eval_checkpoint.py's CLI shape, but loads via SB3's own
 SAC.load(...) instead of load_policy_checkpoint(...): the two checkpoint
-formats aren't interchangeable (see baselines/sb3/train.py's module
+formats aren't interchangeable (see baselines/sb3/sac_train.py's module
 docstring for why). Because SB3's .zip doesn't carry our env_id/env_kwargs
 metadata the way our own checkpoints.py format does, this needs the
 original --config to recover that context.

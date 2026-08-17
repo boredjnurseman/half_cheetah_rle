@@ -260,6 +260,9 @@ References:
 SAC and TD3 each have a matched SB3 baseline, trained on the same config
 file's hyperparameters, to check our implementations against widely-used
 reference implementations. DDPG is not part of the current baseline sweep.
+The SB3 entry points use algorithm-prefixed names: `sac_train.py`,
+`sac_eval.py`, `sac_visualise.py`, and `sac_config.py` for SAC, with the
+corresponding `td3_*` files for TD3.
 SB3 baselines write to a sibling of the custom implementation's artifact root
 with `-sb3` appended (e.g. SAC's `outputs/experiments/half-cheetah` becomes
 `outputs/experiments/half-cheetah-sb3`; TD3's
@@ -270,7 +273,7 @@ the custom runs.
 
 ```bash
 # SAC SB3 baseline, one seed — user runs locally
-uv run python baselines/sb3/train.py --config configs/sac_half_cheetah.yaml
+uv run python baselines/sb3/sac_train.py --config configs/sac_half_cheetah.yaml
 
 # TD3 SB3 baseline, one seed — user runs locally
 uv run python baselines/sb3/td3_train.py --config configs/td3_half_cheetah.yaml
@@ -285,7 +288,7 @@ replay remains a custom-agent experiment rather than an SB3 comparison arm.
 
 Use the `-sb3` artifact root for TensorBoard. SB3 checkpoints are `.zip`
 files and should be evaluated with the matching baseline evaluator:
-`baselines/sb3/eval.py` for SAC or `baselines/sb3/td3_eval.py` for TD3. The
+`baselines/sb3/sac_eval.py` for SAC or `baselines/sb3/td3_eval.py` for TD3. The
 shared `scripts/eval_checkpoint.py` loader is for this project's own `.pt`
 checkpoints.
 

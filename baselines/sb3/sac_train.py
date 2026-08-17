@@ -14,7 +14,7 @@ from stable_baselines3.common.callbacks import BaseCallback
 from stable_baselines3.common.evaluation import evaluate_policy
 from stable_baselines3.common.monitor import Monitor
 
-from baselines.sb3.config import sb3_kwargs
+from baselines.sb3.sac_config import sb3_kwargs
 from src.envs.factory import make_env
 from src.utils.checkpoints import milestone_checkpoint_path, should_replace_best
 from src.utils.config import TrainingConfig, load_training_config, run_subdirectory_name
