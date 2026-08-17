@@ -257,16 +257,16 @@ References:
 
 ## Stable-Baselines3 comparison
 
-Each of our own algorithms has a matched SB3 baseline, trained on the same
-config file's hyperparameters, to check our implementation's own results
-against a widely-used reference implementation. SB3 baselines write to a
-sibling of the custom implementation's artifact root with `-sb3` appended
-(e.g. SAC's `outputs/experiments/half-cheetah` becomes
+SAC and TD3 each have a matched SB3 baseline, trained on the same config
+file's hyperparameters, to check our implementations against widely-used
+reference implementations. DDPG is not part of the current baseline sweep.
+SB3 baselines write to a sibling of the custom implementation's artifact root
+with `-sb3` appended (e.g. SAC's `outputs/experiments/half-cheetah` becomes
 `outputs/experiments/half-cheetah-sb3`; TD3's
 `outputs/experiments/td3/half-cheetah` becomes
 `outputs/experiments/td3/half-cheetah-sb3`), and are tagged
-`sb3-sac`/`sb3-td3` in their run directory names, so they never collide
-with the custom runs.
+`sb3-sac`/`sb3-td3` in their run directory names, so they never collide with
+the custom runs.
 
 ```bash
 # SAC SB3 baseline, one seed — user runs locally
@@ -276,11 +276,18 @@ uv run python baselines/sb3/train.py --config configs/sac_half_cheetah.yaml
 uv run python baselines/sb3/td3_train.py --config configs/td3_half_cheetah.yaml
 ```
 
-Both accept the same `--seed`/`--activation`/`--replay-sampling` overrides
-as the custom training scripts, so the ten-seed and factorial-sweep loop
-patterns above apply unchanged — swap the script and config, use the
-`-sb3` artifact root when pointing TensorBoard or `eval_checkpoint.py` at a
-specific run.
+Both accept the `--seed` and `--activation` overrides used by the custom
+training scripts. They also expose `--replay-sampling` for CLI consistency,
+but the SB3 adapters support `uniform` replay only; passing
+`--replay-sampling prioritised` raises a validation error. Therefore the
+ten-seed uniform/relu baseline sweep applies unchanged, while prioritised
+replay remains a custom-agent experiment rather than an SB3 comparison arm.
+
+Use the `-sb3` artifact root for TensorBoard. SB3 checkpoints are `.zip`
+files and should be evaluated with the matching baseline evaluator:
+`baselines/sb3/eval.py` for SAC or `baselines/sb3/td3_eval.py` for TD3. The
+shared `scripts/eval_checkpoint.py` loader is for this project's own `.pt`
+checkpoints.
 
 `baselines/sb3/compare_baselines.py` computes a paired difference (custom
 minus SB3) across the ten canonical seeds at every milestone checkpoint,
