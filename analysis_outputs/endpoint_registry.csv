@@ -1,0 +1,9 @@
+endpoint,family,role,direction,analysis
+final_mean_return,performance,PRIMARY,higher is better,seed-random-intercept mixed-effects model; TD3 vs SAC primary contrast
+aulc_normalised,learning efficiency,secondary,higher is better,seed-random-intercept mixed-effects model
+threshold_step,learning efficiency,secondary,earlier is better,four univariable right-censored Cox models; Holm correction
+total_flops_100k,computational efficiency,descriptive,lower is better,deterministic per algorithm; reported but not modelled
+reward_forward and reward_ctrl,control efficiency,exploratory descriptive,decomposition rather than a single preferred direction,five deterministic episodes per 100k milestone; seed-level algorithm summaries
+wind_mean_return_auc_normalised,robustness,secondary,higher is better,single inferential wind-return summary via mixed-effects model
+wind_return_drop_from_zero_to_max and wind_worst_case_return,robustness,descriptive,smaller drop and higher worst-case return are better,descriptive support for the wind-response curves
+trajectory_log_separation at 10--50N,behavioural robustness,exploratory,lower indicates closer matched-trajectory tracking,median trajectory plots; no formal hypothesis test

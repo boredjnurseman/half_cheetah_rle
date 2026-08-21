@@ -1,0 +1,8 @@
+model,term,estimate,standard_error,p_value,ci_lower,ci_upper
+final_performance,Intercept,5060.035030375619,108.58528142486331,0.0,4847.211789531741,5272.858271219497
+final_performance,C(algorithm)[T.td3],-502.75896278210513,109.68764200351488,4.571440911127561e-06,-717.7427906581172,-287.7751349060931
+final_performance,"C(replay, Treatment(reference='uniform'))[T.prioritised]",-111.44397583765324,109.68764200351487,0.3096236057278293,-326.42780371366524,103.53985203835875
+final_performance,"C(smoothness, Treatment(reference='non-smooth'))[T.smooth]",554.8468994243353,109.68764200351487,4.227296313967764e-07,339.8630715483233,769.8307273003473
+final_performance,"C(boundedness, Treatment(reference='unbounded'))[T.bounded]",162.01847847592126,109.68764200351487,0.13965161308651347,-52.96534940009073,377.00230635193327
+final_performance,"C(algorithm)[T.td3]:C(replay, Treatment(reference='uniform'))[T.prioritised]",-20.497504188927884,155.1217509460955,0.8948750058597643,-324.5305492620671,283.5355408842113
+final_performance,"C(smoothness, Treatment(reference='non-smooth'))[T.smooth]:C(boundedness, Treatment(reference='unbounded'))[T.bounded]",-246.8859341529253,155.1217509460955,0.11148308166124912,-550.9189792260645,57.14711092021389

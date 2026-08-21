@@ -6,12 +6,17 @@ RLE Group Project - Half Cheetah
 
 - [Final project report](report/RL_Project_Template-final.pdf)
 - [Fully executed statistical analysis notebook](notebooks/RLE_GA2_statistical_analysis.ipynb)
+- [Official statistical analysis outputs](analysis_outputs/)
 
 The notebook contains the stored outputs from one complete top-to-bottom Colab
 execution. It covers the 160-run factorial experiment, Stable-Baselines3
 benchmarks, sample efficiency, wind response, trajectory log-separation and
-final-policy reward decomposition. The structure check verifies that every
-code cell was executed once in order and that no execution errors were stored:
+final-policy reward decomposition. The output directory contains every
+exported figure and reviewable result table. Its compressed archive also
+preserves the two raw CSVs that exceed GitHub's per-file size limit.
+
+The structure check verifies that every code cell was executed once in order
+and that no execution errors were stored:
 
 ```bash
 uv run pytest tests/test_statistical_notebook_structure.py -q

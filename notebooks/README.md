@@ -9,6 +9,8 @@ The notebook validates the input grid before analysis, derives the final-return,
 normalised AULC, threshold-attainment and wind-return-AUC endpoints, and fits
 the mixed-effects and Cox models reported in the project. Individual figures
 and result tables are exported without altering the raw experiment outputs.
+The final exported bundle is versioned in
+[`analysis_outputs/`](../analysis_outputs/).
 
 The reward-decomposition tables are produced locally by
 `scripts/reward_decomposition.py` because policy reconstruction requires the

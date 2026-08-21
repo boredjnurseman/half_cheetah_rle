@@ -1,0 +1,2 @@
+model,outcome,n_rows,n_unique_outcome_values,status,formula,optimizer,error
+wind_sweep_aulc,wind_mean_return_auc_normalised,160,160,valid,"wind_mean_return_auc_normalised ~ C(algorithm) + C(replay, Treatment(reference='uniform')) + C(algorithm):C(replay, Treatment(reference='uniform')) + C(smoothness, Treatment(reference='non-smooth')) + C(boundedness, Treatment(reference='unbounded')) + C(smoothness, Treatment(reference='non-smooth')):C(boundedness, Treatment(reference='unbounded'))",powell,

@@ -1,0 +1,4 @@
+endpoint_family,status,reason
+computational efficiency,available,Final FLOPs were logged for each algorithm.
+control efficiency,available and reconciled,160 final milestone policies passed reward decomposition.
+robustness,available,320 robustness files loaded; 0 have validation warnings.
