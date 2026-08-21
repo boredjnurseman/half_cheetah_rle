@@ -2,6 +2,21 @@
 
 RLE Group Project - Half Cheetah
 
+## Submission artefacts
+
+- [Final project report](report/RL_Project_Template-final.pdf)
+- [Fully executed statistical analysis notebook](notebooks/RLE_GA2_statistical_analysis.ipynb)
+
+The notebook contains the stored outputs from one complete top-to-bottom Colab
+execution. It covers the 160-run factorial experiment, Stable-Baselines3
+benchmarks, sample efficiency, wind response, trajectory log-separation and
+final-policy reward decomposition. The structure check verifies that every
+code cell was executed once in order and that no execution errors were stored:
+
+```bash
+uv run pytest tests/test_statistical_notebook_structure.py -q
+```
+
 ## Environment setup
 
 The project uses Python 3.12 and [uv](https://docs.astral.sh/uv/) for dependency management.
@@ -326,6 +341,23 @@ uv run python scripts/backfill_compute_flops.py
 Both scripts derive every path they scan from the relevant config's own
 `artifacts.root`, not a hardcoded guess, so they stay correct if a config's
 artifact root changes.
+
+### Final-policy reward decomposition
+
+`scripts/reward_decomposition.py` re-evaluates the 100,000-step SAC and TD3
+checkpoints, verifies each reconstructed return against the logged final
+return, and exports episode-, run-, seed- and algorithm-level summaries plus
+the report figure. With all checkpoint folders below `outputs/experiments`, run:
+
+```bash
+uv run python scripts/reward_decomposition.py \
+  --experiments-root outputs/experiments \
+  --output-dir outputs/reward_decomposition
+```
+
+The final statistical notebook reads these precomputed tables from Google
+Drive rather than loading policies or requiring repository credentials in
+Colab.
 
 To activate the environment manually:
 

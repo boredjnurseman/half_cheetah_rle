@@ -120,7 +120,13 @@ ipython_config.py
 # Generated experiment artifacts
 outputs/
 
-# Local agent planning artifacts
+# Local assistant and agentic-work artefacts
+.agents/
+.claude/
+.codex/
+.superpowers/
+AGENTS.md
+CLAUDE.md
 docs/superpowers/
 
 # pixi
