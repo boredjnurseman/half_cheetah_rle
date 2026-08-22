@@ -10,7 +10,7 @@ normalised AULC, threshold-attainment and wind-return-AUC endpoints, and fits
 the mixed-effects and Cox models reported in the project. Individual figures
 and result tables are exported without altering the raw experiment outputs.
 The final exported bundle is versioned in
-[`analysis_outputs/`](../analysis_outputs/).
+[`data_analysis_outputs/`](data_analysis_outputs/).
 
 The reward-decomposition tables are produced locally by
 `scripts/reward_decomposition.py` because policy reconstruction requires the
@@ -21,5 +21,5 @@ from `Outputs/reward_decomposition` in Google Drive, or from paths supplied in
 Run the submission-structure check from the repository root with:
 
 ```bash
-uv run pytest tests/test_statistical_notebook_structure.py -q
+uv run pytest tests/test_data_analysis_notebook_structure.py -q
 ```

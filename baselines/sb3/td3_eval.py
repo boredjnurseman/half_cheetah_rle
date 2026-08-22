@@ -22,7 +22,7 @@ from stable_baselines3.common.evaluation import evaluate_policy
 from stable_baselines3.common.monitor import Monitor
 
 from src.envs.factory import make_env
-from src.utils.config import load_training_config
+from src.utils.training_config import load_training_config
 
 
 def evaluate_checkpoint(

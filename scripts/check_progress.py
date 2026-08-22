@@ -28,7 +28,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from src.utils.config import load_training_config
+from src.utils.training_config import load_training_config
 
 
 def _process_is_alive(pid: int) -> bool:
@@ -127,6 +127,7 @@ def report() -> int:
 
 
 def main() -> int:
+    """Parse command-line options and report sweep progress."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.parse_args()
 

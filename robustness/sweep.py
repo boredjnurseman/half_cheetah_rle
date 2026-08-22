@@ -22,14 +22,14 @@ if str(PROJECT_ROOT) not in sys.path:
 import numpy as np
 
 from robustness.wind import WindLevel, build_wind_levels, make_windy_env
-from src.utils.actions import scale_action
 from src.utils.checkpoints import LoadedPolicy, load_policy_checkpoint
-from src.utils.metrics import MetricsWriter, run_already_completed
+from src.utils.log_metrics import MetricsWriter, run_already_completed
+from src.utils.normalised_actions import scale_action
 
 # Register one dashboard per run. The margin chart needs explicit lower and
-# upper scalars; the divergence chart remains empty until its standalone
+# upper scalars; the separation chart remains empty until its standalone
 # tool writes data into the same TensorBoard directory. `add_custom_scalars`
-# is one-shot per SummaryWriter, so divergence.py only adds scalar data.
+# is one-shot per SummaryWriter, so separation.py only adds scalar data.
 _CUSTOM_SCALARS_LAYOUT = {
     "Wind Sweep": {
         "Return vs Wind Force": [
@@ -41,10 +41,10 @@ _CUSTOM_SCALARS_LAYOUT = {
             ],
         ],
     },
-    "Log Divergence": {
-        "Torso X Log-Divergence by Wind Level": [
+    "Log Separation": {
+        "Torso X Log-Separation by Wind Level": [
             "Multiline",
-            ["log_x_divergence/.*"],
+            ["log_x_separation/.*"],
         ],
     },
 }
@@ -157,6 +157,7 @@ def sweep(checkpoint_path: Path, episodes: int, seed: int) -> None:
 
 
 def main() -> None:
+    """Parse command-line options and run the wind-robustness sweep."""
     parser = argparse.ArgumentParser(
         description="Evaluate a trained SAC checkpoint's robustness to headwind"
     )

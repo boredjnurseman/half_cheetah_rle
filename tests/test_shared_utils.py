@@ -7,16 +7,16 @@ import numpy as np
 import pytest
 
 from src.agents.sac_agent import SACAgent
-from src.utils.actions import sample_normalised_action, scale_action
 from src.utils.checkpoints import (
     load_policy_checkpoint,
     milestone_checkpoint_path,
     save_policy_checkpoint,
     should_replace_best,
 )
-from src.utils.config import load_training_config
-from src.utils.evaluation import evaluate_policy
-from src.utils.metrics import MetricsWriter
+from src.utils.log_metrics import MetricsWriter
+from src.utils.normalised_actions import sample_normalised_action, scale_action
+from src.utils.policy_evaluation import evaluate_policy
+from src.utils.training_config import load_training_config
 
 
 def _config_yaml(total_steps: int, milestone_steps: list[int]) -> str:

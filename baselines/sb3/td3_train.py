@@ -20,9 +20,13 @@ from baselines.sb3.td3_config import sb3_kwargs
 from src.envs.factory import make_env
 from src.utils.checkpoints import milestone_checkpoint_path, should_replace_best
 from src.utils.compute_cost import training_flops
-from src.utils.config import TrainingConfig, load_training_config, run_subdirectory_name
-from src.utils.metrics import MetricsWriter, run_already_completed
+from src.utils.log_metrics import MetricsWriter, run_already_completed
 from src.utils.run_lock import RunAlreadyInProgress, run_lock
+from src.utils.training_config import (
+    TrainingConfig,
+    load_training_config,
+    run_subdirectory_name,
+)
 
 
 def _space_dim(space: gym.spaces.Space) -> int:
@@ -203,6 +207,7 @@ def train(config: TrainingConfig) -> None:
 
 
 def main() -> None:
+    """Parse command-line options and train the SB3 TD3 baseline."""
     parser = argparse.ArgumentParser(description="Train SB3 TD3 baseline")
     parser.add_argument("--config", type=Path, required=True)
     parser.add_argument(

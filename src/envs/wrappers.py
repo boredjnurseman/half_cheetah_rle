@@ -78,7 +78,6 @@ class RewardDecompositionWrapper(gym.Wrapper):
         terminated = bool(term_raw)
         truncated = bool(trunc_raw)
 
-        # Accumulate total episode return and step length
         self.ep_returns += reward
         self.ep_lengths += 1
         self._record_observation_metrics(obs_arr)
@@ -97,7 +96,6 @@ class RewardDecompositionWrapper(gym.Wrapper):
         self.ep_forward_returns += forward_reward
         self.ep_ctrl_returns += ctrl_reward
 
-        # When an episode finishes (terminated or truncated), attach summary metrics to info dict
         if terminated or truncated:
             pitch_std = (
                 float(np.std(self.ep_pitch_history))

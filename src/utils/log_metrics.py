@@ -60,7 +60,7 @@ class MetricsWriter:
         Leave this False (the default) when `tensorboard_dir` is
         deliberately shared across independent tools writing different
         metric categories into the same run's directory — e.g.
-        `robustness/sweep.py` and `robustness/divergence.py` both log
+        `robustness/sweep.py` and `robustness/separation.py` both log
         into the same run's tensorboard/ on purpose, so one clearing the
         other's data on open would be a regression, not a fix.
         """
@@ -135,7 +135,7 @@ class MetricsWriter:
 
 
 class MetricLogger:
-    """Production-grade experiment logger wrapping TensorBoard and CSV logging.
+    """Log training and evaluation metrics to TensorBoard and CSV.
 
     Attributes:
         log_dir: Directory where TensorBoard events and CSV summaries are written.
@@ -193,7 +193,7 @@ class MetricLogger:
         step: int,
         eval_metrics: list[dict[str, Any]],
     ) -> dict[str, float]:
-        """Aggregate evaluation metrics over episodes, log to TB, and write CSV."""
+        """Aggregate evaluation metrics over episodes, log to TensorBoard, and write CSV."""
         if not eval_metrics:
             return {}
 

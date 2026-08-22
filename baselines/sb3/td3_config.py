@@ -4,7 +4,7 @@ import numpy as np
 from stable_baselines3.common.noise import NormalActionNoise
 
 from src.networks.common import get_activation_builder
-from src.utils.config import TrainingConfig
+from src.utils.training_config import TrainingConfig
 
 
 def sb3_kwargs(config: TrainingConfig, action_dim: int) -> dict:

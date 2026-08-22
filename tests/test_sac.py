@@ -8,7 +8,7 @@ from torch import nn
 from src.agents.sac_agent import SACAgent
 from src.networks.common import polyak_update
 from src.networks.sac import (
-    ActorNetwork,
+    SACActorNetwork,
     compute_actor_loss,
     compute_critic_loss,
     compute_td_target,
@@ -31,7 +31,7 @@ def make_batch(batch_size: int = 8) -> Batch:
 
 def test_actor_outputs_bounded_actions_and_scalar_log_probabilities():
     """The stochastic actor must preserve shapes, bounds, and gradients."""
-    actor = ActorNetwork(obs_dim=3, action_dim=2, hidden_dims=[16, 16])
+    actor = SACActorNetwork(obs_dim=3, action_dim=2, hidden_dims=[16, 16])
 
     mu, log_std = actor(torch.randn(8, 3))
     action, log_prob = sample_action(mu, log_std)
@@ -101,7 +101,7 @@ def test_td_target_does_not_bootstrap_terminated_transitions():
     """True terminal transitions must contribute no next-state value."""
     batch = make_batch(batch_size=4)
     batch = batch._replace(terminated=torch.ones(4, 1))
-    actor = ActorNetwork(obs_dim=3, action_dim=2, hidden_dims=[8])
+    actor = SACActorNetwork(obs_dim=3, action_dim=2, hidden_dims=[8])
 
     target = compute_td_target(
         actor,
@@ -121,7 +121,7 @@ def test_td_target_bootstraps_from_minimum_target_critic():
     batch = make_batch(batch_size=4)._replace(
         reward=torch.full((4, 1), 2.0), terminated=torch.zeros(4, 1)
     )
-    actor = ActorNetwork(obs_dim=3, action_dim=2, hidden_dims=[8])
+    actor = SACActorNetwork(obs_dim=3, action_dim=2, hidden_dims=[8])
 
     target = compute_td_target(
         actor,
@@ -143,7 +143,7 @@ def test_functional_losses_match_sac_objectives():
         ConstantCritic(0.0), ConstantCritic(1.0), batch, td_target, torch.ones(2, 1)
     )
 
-    actor = ActorNetwork(obs_dim=3, action_dim=2, hidden_dims=[8])
+    actor = SACActorNetwork(obs_dim=3, action_dim=2, hidden_dims=[8])
     alpha = torch.tensor(0.0, requires_grad=True)
     actor_loss, log_prob = compute_actor_loss(
         actor, ConstantCritic(2.0), ConstantCritic(3.0), batch.obs, alpha

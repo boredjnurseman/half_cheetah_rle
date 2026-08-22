@@ -1,4 +1,4 @@
-"""Abstract contracts for contineous agents."""
+"""Abstract contracts for continuous agents."""
 
 from abc import ABC, abstractmethod
 

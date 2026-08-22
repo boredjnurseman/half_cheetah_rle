@@ -1,7 +1,7 @@
 """Evaluate a saved actor checkpoint deterministically on complete episodes.
 
 Works for any checkpoint produced by this project's own training scripts
-(SAC, DDPG, or TD3) -- `load_policy_checkpoint` dispatches on the
+(SAC or TD3) -- `load_policy_checkpoint` dispatches on the
 checkpoint's own `algorithm` field, and `evaluate_actor` dispatches on
 actor type (stochastic Gaussian vs deterministic), so nothing here is
 SAC-specific despite that having been the only algorithm when this was
@@ -21,7 +21,7 @@ if str(PROJECT_ROOT) not in sys.path:
 import torch
 
 from src.utils.checkpoints import load_policy_checkpoint
-from src.utils.evaluation import EvaluationResult, evaluate_actor
+from src.utils.policy_evaluation import EvaluationResult, evaluate_actor
 
 
 def evaluate_checkpoint(

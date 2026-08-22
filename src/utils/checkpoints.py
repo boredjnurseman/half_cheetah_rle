@@ -14,9 +14,9 @@ import torch
 from numpy.typing import ArrayLike
 
 from src.networks.actor_interface import IActor, IDetermActor, ISoftActor
-from src.networks.ddpg import DDActorNetwork
-from src.networks.sac import ActorNetwork
-from src.utils.config import TrainingConfig
+from src.networks.sac import SACActorNetwork
+from src.networks.td3 import TD3ActorNetwork
+from src.utils.training_config import TrainingConfig
 
 
 class CheckpointManager:
@@ -219,15 +219,15 @@ def load_policy_checkpoint(
         algorithm = str(payload["algorithm"])
 
         if algorithm == "sac":
-            actor = ActorNetwork(
+            actor = SACActorNetwork(
                 int(payload["obs_dim"]),
                 int(payload["action_dim"]),
                 [int(width) for width in payload["hidden_dims"]],
                 activation=str(payload["activation"]),
             ).to(target_device)
             actor.load_state_dict(payload["actor_state_dict"])
-        elif algorithm in ["ddpg", "td3"]:
-            actor = DDActorNetwork(
+        elif algorithm == "td3":
+            actor = TD3ActorNetwork(
                 int(payload["obs_dim"]),
                 int(payload["action_dim"]),
                 [int(width) for width in payload["hidden_dims"]],

@@ -3,7 +3,7 @@
 Mirrors scripts/visualise_checkpoint.py, with two differences: milestone files are
 matched as `.zip` (SB3's native format) not `.pt`, and the rollout does NOT
 call scale_action — SB3's model.predict() already returns actions in the
-environment's real bounds, unlike our own ActorNetwork.select_action, which
+environment's real bounds, unlike our own SACActorNetwork.select_action, which
 returns a normalised [-1, 1] action that scale_action then rescales.
 Rescaling an already-rescaled SB3 action here would silently produce wrong
 actions, so this rollout is deliberately not shared code with the original.
@@ -23,7 +23,7 @@ import numpy as np
 from stable_baselines3 import SAC
 
 from src.envs.factory import make_env
-from src.utils.config import load_training_config
+from src.utils.training_config import load_training_config
 
 _MILESTONE_PATTERN = re.compile(r"^step-(\d+)\.zip$")
 

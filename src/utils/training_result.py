@@ -5,7 +5,7 @@ from pathlib import Path
 
 import torch
 
-from .config import TrainingConfig
+from .training_config import TrainingConfig
 
 
 @dataclass(frozen=True)

@@ -19,8 +19,8 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 from robustness.wind import make_windy_env
-from src.utils.actions import scale_action
 from src.utils.checkpoints import load_policy_checkpoint
+from src.utils.normalised_actions import scale_action
 
 _WIND_COLOUR = (220, 30, 30)
 
@@ -123,6 +123,7 @@ def render_windy_checkpoint(
 
 
 def main() -> int:
+    """Parse command-line options and render one windy rollout to video."""
     parser = argparse.ArgumentParser(
         description="Render a checkpoint's rollout under a constant headwind"
     )

@@ -24,7 +24,7 @@ import numpy as np
 from stable_baselines3 import TD3
 
 from src.envs.factory import make_env
-from src.utils.config import load_training_config
+from src.utils.training_config import load_training_config
 
 _MILESTONE_PATTERN = re.compile(r"^step-(\d+)\.zip$")
 

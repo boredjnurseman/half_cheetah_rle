@@ -4,7 +4,7 @@ Tests verify:
 1. Total model mass extraction from MuJoCo MJCF physics assets for force normalisation.
 2. Construction of body-weight-fraction wind levels (10 N to 50 N headwind bounds).
 3. HalfCheetahWindWrapper force application (-x world frame) on reset and step, plus instability detection.
-4. Log-divergence calculations log(|x_wind - x_baseline| + 1e-6) and trajectory length alignment.
+4. Log-separation calculations log(|x_wind - x_baseline| + 1e-6) and trajectory length alignment.
 5. End-to-end rollout integration using a policy instance.
 """
 
@@ -14,7 +14,7 @@ import numpy as np
 import pytest
 import torch
 
-from robustness.divergence import compute_log_divergence, rollout_x_positions
+from robustness.separation import compute_log_separation, rollout_x_positions
 from robustness.wind import (
     HalfCheetahWindWrapper,
     WindLevel,
@@ -22,14 +22,13 @@ from robustness.wind import (
     build_wind_levels,
     make_windy_env,
 )
-from src.networks.sac import ActorNetwork
+from src.networks.sac import SACActorNetwork
 from src.utils.checkpoints import LoadedPolicy
 
 
 def test_total_body_mass_kg():
     """Verify that model mass extraction dynamically reads the MJCF asset mass.
 
-    Why this matters:
     The body-weight percentage labels (e.g. 50 N = ~36% body weight) rely on
     the exact total mass of HalfCheetah-v5 (~14.0 kg). Reading this directly
     from MuJoCo prevents hardcoding bugs across different Gymnasium versions.
@@ -45,7 +44,6 @@ def test_total_body_mass_kg():
 def test_build_wind_levels():
     """Verify construction of WindLevel containers and body-weight fraction scaling.
 
-    Why this matters:
     Headwind perturbations are reported both in absolute Newtons (N) and as
     fractions of total body weight. This test verifies that force levels scale
     linearly and output structured dataclass objects.
@@ -67,7 +65,6 @@ def test_build_wind_levels():
 def test_wind_wrapper_negative_force_raises():
     """Verify that passing a negative wind force raises a descriptive ValueError.
 
-    Why this matters:
     A negative headwind would actually act as a tailwind (pushing the agent forward).
     The wrapper enforces non-negative magnitudes to prevent sign ambiguity at call sites.
     """
@@ -82,9 +79,8 @@ def test_wind_wrapper_negative_force_raises():
 def test_wind_wrapper_force_application():
     """Verify headwind force is applied to torso xfrc_applied on reset and step.
 
-    Why this matters:
-    This is the core physics mechanism of the robustness experiment. The wrapper
-    must write -F (along the world -x axis) to the torso's external force array
+    The core physics mechanism of the robustness experiment. The wrapper must
+    write -F (along the world -x axis) to the torso's external force array
     `xfrc_applied` every timestep and include `simulation_unstable` in step info.
     """
     force_n = 25.0
@@ -115,10 +111,9 @@ def test_wind_wrapper_force_application():
         env.close()
 
 
-def test_compute_log_divergence_identical_and_different_lengths():
-    """Verify log-divergence math, zero-floor epsilon, and automatic trajectory alignment.
+def test_compute_log_separation_identical_and_different_lengths():
+    """Verify log-separation math, zero-floor epsilon, and automatic trajectory alignment.
 
-    Why this matters:
     When comparing baseline vs. windy rollouts, one trajectory may terminate earlier
     due to instability or tripping. The function must truncate both trajectories
     to equal length and compute log(|x_wind - x_baseline| + 1e-6) without log(0) errors.
@@ -126,18 +121,18 @@ def test_compute_log_divergence_identical_and_different_lengths():
     pos_a = np.array([0.0, 1.0, 2.5, 4.0])
     pos_b = np.array([0.0, 1.2, 2.0, 5.0, 7.0])  # Length 5 vs Length 4
 
-    log_div = compute_log_divergence(pos_a, pos_b)
+    log_sep = compute_log_separation(pos_a, pos_b)
 
     # Output trajectory length must match the shorter trajectory length (4)
-    assert len(log_div) == 4
+    assert len(log_sep) == 4
 
     # At t=0 (reset position), pos_a[0] == pos_b[0] == 0.0 -> diff is 0.0 -> log(1e-6) ~= -13.8155
     expected_t0 = np.log(1e-6)
-    assert np.isclose(log_div[0], expected_t0)
+    assert np.isclose(log_sep[0], expected_t0)
 
     # At t=1, position diff = |1.2 - 1.0| = 0.2 -> log(0.2 + 1e-6)
     expected_t1 = np.log(0.2 + 1e-6)
-    assert np.isclose(log_div[1], expected_t1)
+    assert np.isclose(log_sep[1], expected_t1)
 
 
 def test_rollout_x_positions_integration():
@@ -150,7 +145,7 @@ def test_rollout_x_positions_integration():
     """
     obs_dim = 17
     action_dim = 6
-    actor = ActorNetwork(obs_dim=obs_dim, action_dim=action_dim, hidden_dims=[64, 64])
+    actor = SACActorNetwork(obs_dim=obs_dim, action_dim=action_dim, hidden_dims=[64, 64])
 
     # Construct a valid LoadedPolicy instance for evaluation
     policy = LoadedPolicy(

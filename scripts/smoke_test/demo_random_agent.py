@@ -1,4 +1,4 @@
-"""End-to-end demonstration script for Chauncey's evaluation pipeline on HalfCheetah-v5.
+"""End-to-end smoke test for the evaluation pipeline on HalfCheetah-v5.
 
 Runs a short 3-episode test using an untrained random agent to verify:
 1. Environment instantiation & RewardDecompositionWrapper reward components.
@@ -11,34 +11,35 @@ import sys
 from pathlib import Path
 
 # Ensure repository root is in Python module search path
-repo_root = Path(__file__).resolve().parent.parent
+repo_root = Path(__file__).resolve().parent.parent.parent
 if str(repo_root) not in sys.path:
     sys.path.insert(0, str(repo_root))
 
 import numpy as np
 
-from scripts.evaluate import evaluate_agent
+from scripts.smoke_test.smoke_eval import evaluate_agent
+from scripts.smoke_test.smoke_visualise import render_agent_rollout
 from src.utils.checkpoints import CheckpointManager
-from src.utils.metrics import MetricLogger
+from src.utils.log_metrics import MetricLogger
 from src.utils.seeding import derive_component_seeds
 
 
 def main() -> None:
     output_dir = Path("logs/pipeline_demo")
     print("=======================================================")
-    print(" Running Chauncey's Evaluation Pipeline End-to-End Test ")
+    print("   Running Evaluation Pipeline End-to-End Smoke Test    ")
     print("=======================================================")
 
-    # 1. Initialize Seed Bundle
+    # 1. Initialise Seed Bundle
     seed_bundle = derive_component_seeds(run_seed=500336)
     print(f"\n[1/4] Derived Component Seeds from Run Seed {seed_bundle.run}:")
     print(f"      PyTorch: {seed_bundle.torch}, Environment: {seed_bundle.environment}")
 
-    # 2. Initialize MetricLogger & CheckpointManager
+    # 2. Initialise MetricLogger & CheckpointManager
     logger = MetricLogger(log_dir=output_dir, run_name="untrained_baseline")
     ckpt_mgr = CheckpointManager(checkpoint_dir=output_dir / "untrained_baseline" / "checkpoints")
 
-    print(f"\n[2/4] Initialized MetricLogger at: {logger.log_dir}")
+    print(f"\n[2/4] Initialised MetricLogger at: {logger.log_dir}")
     print(f"      CSV Metrics path: {logger.csv_path}")
 
     # 3. Evaluate Untrained Policy (Dummy Random Agent)
@@ -46,13 +47,22 @@ def main() -> None:
     def random_policy(obs: np.ndarray) -> np.ndarray:
         return np.random.uniform(-1.0, 1.0, size=(6,)).astype(np.float32)
 
-    video_output_path = output_dir / "untrained_baseline" / "videos" / "untrained_agent_demo.mp4"
-    metrics, _ = evaluate_agent(
+    metrics = evaluate_agent(
         select_action_fn=random_policy,
         env_name="HalfCheetah-v5",
         num_episodes=3,
         base_seed=seed_bundle.environment,
+    )
+
+    # Render one further rollout to video for visual inspection. random_policy
+    # draws from NumPy's unseeded global RNG, so this is an independent
+    # rollout under the same env seed, not a literal replay of episode 0 above.
+    video_output_path = output_dir / "untrained_baseline" / "videos" / "untrained_agent_demo.mp4"
+    render_agent_rollout(
+        select_action_fn=random_policy,
         video_path=video_output_path,
+        env_name="HalfCheetah-v5",
+        seed=seed_bundle.environment,
     )
 
     # Log aggregated results to TensorBoard & CSV

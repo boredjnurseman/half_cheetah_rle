@@ -40,7 +40,7 @@ class TrainingConfig:
     algorithm: str = "sac"
     # sac specific
     initial_alpha: float = None
-    # ddpg/td3 specific
+    # td3 specific
     noise_seed: int = None
     act_noise: float = None
     target_noise: float = None
@@ -77,7 +77,7 @@ class TrainingConfig:
 def run_subdirectory_name(config: TrainingConfig) -> str:
     """Return the per-run directory name: algorithm, replay mode, activation, seed.
 
-    Distinct algorithms (SAC, DDPG, TD3, the SB3 baseline), distinct arms of a
+    Distinct algorithms (SAC, TD3, the SB3 baseline), distinct arms of a
     hyperparameter grid (activation, replay strategy), and distinct seeds
     must never share a run directory, or one run's checkpoints/metrics
     would silently overwrite another's — as happened with the plain
@@ -104,9 +104,8 @@ def load_training_config(path: str | Path) -> TrainingConfig:
         evaluation = raw["evaluation"]
         artifacts = raw["artifacts"]
         
-        # could have sac, ddpg or other configs
+        # could have sac, td3 or other configs
         sac = raw.get("sac")
-        ddpg = raw.get("ddpg")
         td3 = raw.get("td3")
         
         if sac is not None:
@@ -124,35 +123,6 @@ def load_training_config(path: str | Path) -> TrainingConfig:
                 gamma=float(sac["gamma"]),
                 tau=float(sac["tau"]),
                 initial_alpha=float(sac["initial_alpha"]),
-                replay_capacity=int(training["replay_capacity"]),
-                replay_sampling=str(training["replay_sampling"]),
-                batch_size=int(training["batch_size"]),
-                warmup_steps=int(training["warmup_steps"]),
-                total_steps=int(training["total_steps"]),
-                update_every=int(training["update_every"]),
-                log_interval=int(training["log_interval"]),
-                evaluation_interval=int(evaluation["interval"]),
-                evaluation_episodes=int(evaluation["episodes"]),
-                milestone_steps=tuple(int(step) for step in training["milestone_steps"]),
-                artifact_root=Path(artifacts["root"]),
-            )
-        elif ddpg is not None:
-            config = TrainingConfig(
-                algorithm="ddpg",
-                env_id=str(raw["env_id"]),
-                seed=int(raw["seed"]),
-                env_kwargs=dict(raw["env_kwargs"]),
-                cuda=bool(raw["cuda"]),
-                hidden_dims=tuple(int(width) for width in model["hidden_dims"]),
-                activation=str(model["activation"]),
-                actor_lr=float(optimiser["actor_lr"]),
-                critic_lr=float(optimiser["critic_lr"]),
-                alpha_lr=float(optimiser["alpha_lr"]),
-                gamma=float(ddpg["gamma"]),
-                tau=float(ddpg["tau"]),
-                noise_seed=int(ddpg["noise_seed"]),
-                act_noise=float(ddpg["act_noise"]),
-                critic_loss=str(ddpg["critic_loss"]),
                 replay_capacity=int(training["replay_capacity"]),
                 replay_sampling=str(training["replay_sampling"]),
                 batch_size=int(training["batch_size"]),
@@ -221,11 +191,11 @@ def _validate_training_config(config: TrainingConfig) -> None:
     
     if config.algorithm == "sac" and (config.initial_alpha is None or config.initial_alpha <= 0.0):
         raise ValueError("initial_alpha must be set and positive")
-    if config.algorithm in ["ddpg", "td3"] and config.noise_seed is None:
+    if config.algorithm == "td3" and config.noise_seed is None:
         raise ValueError("noise_seed must be set")
-    if config.algorithm in ["ddpg", "td3"] and (config.act_noise is None or config.act_noise < 0.0):
+    if config.algorithm == "td3" and (config.act_noise is None or config.act_noise < 0.0):
         raise ValueError("act_noise must be set and not negative")
-    if config.algorithm in ["ddpg", "td3"] and config.critic_loss is None:
+    if config.algorithm == "td3" and config.critic_loss is None:
         raise ValueError("critic_loss must be set")
     if config.algorithm == "td3" and (config.target_noise is None or config.target_noise < 0.0):
         raise ValueError("target_noise must be set and not negative")

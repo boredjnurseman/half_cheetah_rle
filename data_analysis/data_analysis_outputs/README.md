@@ -1,15 +1,14 @@
 # Statistical analysis outputs
 
 This directory contains the outputs exported by the final executed statistical
-analysis notebook, [`RLE_GA2_statistical_analysis.ipynb`](../notebooks/RLE_GA2_statistical_analysis.ipynb).
+analysis notebook, [`RLE_GA2_statistical_analysis.ipynb`](../RLE_GA2_statistical_analysis.ipynb).
 The notebook writes the same collection when `ANALYSIS_EXPORT_DIR` is set, or
 to `outputs/statistical_analysis` by default.
 
 ## Contents
 
-- `figures/` contains 13 report and appendix figures in both PNG and vector PDF
-  formats.
-- The CSV files contain the validation checks, derived endpoints, curve
+- `figures/` contains 13 report and appendix figures in PNG format.
+- `csv/` contains the validation checks, derived endpoints, curve
   summaries, model outputs and reward-decomposition results used in the
   analysis.
 - `RLE_GA2_analysis_outputs_full.zip` preserves the complete, unchanged output

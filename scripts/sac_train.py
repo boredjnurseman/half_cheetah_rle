@@ -17,21 +17,21 @@ import torch
 
 from src.agents.sac_agent import SACAgent, SACUpdateResult
 from src.envs.factory import make_env
-from src.utils.actions import sample_normalised_action, scale_action
 from src.utils.checkpoints import (
     milestone_checkpoint_path,
     save_policy_checkpoint,
     should_replace_best,
 )
 from src.utils.compute_cost import training_flops
-from src.utils.config import TrainingConfig, load_training_config
-from src.utils.evaluation import EvaluationResult, evaluate_actor
-from src.utils.metrics import MetricsWriter, run_already_completed
-from src.utils.prioritised_replay_buffer import PrioritisedReplayBuffer
-from src.utils.replay_buffer import ReplayBuffer
-from src.utils.replay_buffer_base import ReplayBufferBase
+from src.utils.log_metrics import MetricsWriter, run_already_completed
+from src.utils.normalised_actions import sample_normalised_action, scale_action
+from src.utils.policy_evaluation import EvaluationResult, evaluate_actor
+from src.utils.replay_buffer.base import ReplayBufferBase
+from src.utils.replay_buffer.buffer import ReplayBuffer
+from src.utils.replay_buffer.prioritised import PrioritisedReplayBuffer
 from src.utils.run_lock import RunAlreadyInProgress, run_lock
 from src.utils.seeding import derive_component_seeds, seed_global_generators
+from src.utils.training_config import TrainingConfig, load_training_config
 from src.utils.training_result import TrainingResult, choose_device, evaluation_due
 
 

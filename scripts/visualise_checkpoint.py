@@ -1,7 +1,7 @@
 """Render deterministic checkpoint rollouts to one or several videos.
 
 Works for any checkpoint produced by this project's own training scripts
-(SAC, DDPG, or TD3) -- `load_policy_checkpoint` and `LoadedPolicy.select_action`
+(SAC or TD3) -- `load_policy_checkpoint` and `LoadedPolicy.select_action`
 both dispatch on the checkpoint's own actor type, so nothing here is
 SAC-specific despite that having been the only algorithm when this was
 first written.
@@ -24,8 +24,8 @@ import imageio.v2 as imageio
 import numpy as np
 
 from src.envs.factory import make_env
-from src.utils.actions import scale_action
 from src.utils.checkpoints import load_policy_checkpoint
+from src.utils.normalised_actions import scale_action
 
 _MILESTONE_PATTERN = re.compile(r"^step-(\d+)\.pt$")
 

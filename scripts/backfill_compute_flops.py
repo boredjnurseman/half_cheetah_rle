@@ -20,7 +20,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from src.utils.compute_cost import training_flops
-from src.utils.config import TrainingConfig, load_training_config
+from src.utils.training_config import TrainingConfig, load_training_config
 
 # {algorithm tag prefix found in run_id: (algorithm passed to training_flops,
 #  config yaml to read hyperparameters from)}. Extend this mapping, not the
@@ -123,6 +123,7 @@ def backfill_run(run_dir: Path, algorithm: str, config: TrainingConfig) -> int:
 
 
 def main() -> int:
+    """Parse command-line options and backfill missing compute-cost metrics."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--roots",

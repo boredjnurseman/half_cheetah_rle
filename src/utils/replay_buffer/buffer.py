@@ -3,10 +3,10 @@
 import numpy as np
 import torch
 
-from .batch import Batch
-from .replay_buffer_base import ReplayBufferBase
-from .replay_buffer_interface import IReplayBuffer
-from .replay_sample import ReplaySample
+from ..batch import Batch
+from .base import ReplayBufferBase
+from .interface import IReplayBuffer
+from .sample import ReplaySample
 
 __all__ = ["Batch", "ReplayBuffer", "ReplaySample"]
 

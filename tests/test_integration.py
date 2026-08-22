@@ -13,7 +13,7 @@ from scripts.visualise_checkpoint import (
     video_output_path,
 )
 from src.utils.checkpoints import load_policy_checkpoint
-from src.utils.config import load_training_config
+from src.utils.training_config import load_training_config
 
 
 class _ActionSpace:

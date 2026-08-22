@@ -1,7 +1,7 @@
 """Translate this project's TrainingConfig into matched SB3 SAC kwargs."""
 
 from src.networks.common import get_activation_builder
-from src.utils.config import TrainingConfig
+from src.utils.training_config import TrainingConfig
 
 
 def sb3_kwargs(config: TrainingConfig) -> dict:

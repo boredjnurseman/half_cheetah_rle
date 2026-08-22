@@ -9,7 +9,7 @@ import torch
 
 from src.envs.factory import make_env
 from src.networks.actor_interface import IActor, IDetermActor, ISoftActor
-from src.utils.actions import scale_action
+from src.utils.normalised_actions import scale_action
 
 
 @dataclass(frozen=True)
@@ -56,8 +56,8 @@ def evaluate_actor(
 
         SAC's actor returns (mean, log_std) -- the raw, pre-squash
         Gaussian parameters -- so the mean is squashed here to get a
-        deterministic action. DDPG/TD3 actors already apply tanh as
-        their own output activation, so their return value needs no
+        deterministic action. TD3's actor already applies tanh as
+        its own output activation, so its return value needs no
         further squashing: applying tanh a second time would compress
         the achievable action range to roughly +/-0.76 instead of +/-1,
         systematically biasing evaluation returns low. Mirrors

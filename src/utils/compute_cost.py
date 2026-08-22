@@ -1,12 +1,10 @@
 """Machine-independent training compute cost, in floating-point operations (FLOPs).
 
-Wall-clock training duration is confounded by which machine a run executed
-on and by contention from other processes sharing it (this project has its
-own concurrent-training-race history -- see `run_lock.py`). FLOPs, computed
-analytically from network architecture and each algorithm's update
-schedule, gives a compute-cost figure that depends on neither: the same
-config always yields the same FLOPs count, regardless of hardware or what
-else was running at the time.
+FLOPs are computed analytically from network architecture and each
+algorithm's update schedule, so the same config always yields the same
+count regardless of hardware. (Wall-clock time doesn't have that property
+-- it's confounded by which machine a run executed on and by contention
+from other processes sharing it; see `run_lock.py`.)
 
 Only matrix-multiply-dominated operations are counted: linear-layer
 forward and backward passes through the actor and critic networks.
@@ -63,9 +61,9 @@ def actor_flops(
 ) -> tuple[int, int]:
     """Return (forward_flops, backward_flops) for one actor pass.
 
-    soft: True for SAC's stochastic `ActorNetwork` (outputs mean AND
+    soft: True for SAC's stochastic `SACActorNetwork` (outputs mean AND
         log_std, so its output layer is `2 * action_dim` wide); False for
-        DDPG/TD3's deterministic `DDActorNetwork` (outputs `action_dim`
+        TD3's deterministic `TD3ActorNetwork` (outputs `action_dim`
         directly through a final tanh).
     """
     output_dim = 2 * action_dim if soft else action_dim
@@ -82,9 +80,9 @@ def critic_flops(
 ) -> tuple[int, int]:
     """Return (forward_flops, backward_flops) for one QNetwork pass.
 
-    Shared by SAC, DDPG, and TD3 -- all three critics use the same
-    `QNetwork` architecture: concatenated (obs, action) in, hidden_dims,
-    a single Q-value out.
+    Shared by SAC and TD3 -- both critics use the same `QNetwork`
+    architecture: concatenated (obs, action) in, hidden_dims, a single
+    Q-value out.
     """
     dims = [obs_dim + action_dim, *hidden_dims, 1]
     forward = _mlp_forward_flops(dims, batch_size)
@@ -115,31 +113,6 @@ def sac_flops_per_gradient_step(
         + actor_backward
         + 6 * critic_forward
         + 2 * critic_backward
-    )
-
-
-def ddpg_flops_per_gradient_step(
-    obs_dim: int, action_dim: int, hidden_dims: Sequence[int], batch_size: int
-) -> int:
-    """Return total FLOPs for one DDPG gradient step.
-
-    Verified against `DDPGAgent.update`: 2 actor forwards (target actor
-    for the TD target, online actor for the actor loss) + 1 actor
-    backward; 3 critic forwards (target critic for the TD target, online
-    critic for the critic loss, online critic again for the actor loss)
-    + 1 critic backward.
-    """
-    actor_forward, actor_backward = actor_flops(
-        obs_dim, action_dim, hidden_dims, batch_size, soft=False
-    )
-    critic_forward, critic_backward = critic_flops(
-        obs_dim, action_dim, hidden_dims, batch_size
-    )
-    return (
-        2 * actor_forward
-        + actor_backward
-        + 3 * critic_forward
-        + critic_backward
     )
 
 
@@ -202,23 +175,17 @@ def training_flops(
     `baselines/sb3/sac_config.py`/`td3_config.py`), so this same function
     applies unchanged to the SB3 arms too.
 
-    algorithm: one of "sac", "ddpg", "td3" (case-insensitive).
+    algorithm: one of "sac", "td3" (case-insensitive).
     policy_delay: only used for "td3"; ignored otherwise.
 
     Raises:
-        ValueError: If `algorithm` is not one of the three supported.
+        ValueError: If `algorithm` is not one of the two supported.
     """
     gradient_steps = max(0, step - warmup_steps)
     key = algorithm.lower()
 
     if key == "sac":
         per_step = sac_flops_per_gradient_step(
-            obs_dim, action_dim, hidden_dims, batch_size
-        )
-        return gradient_steps * per_step
-
-    if key == "ddpg":
-        per_step = ddpg_flops_per_gradient_step(
             obs_dim, action_dim, hidden_dims, batch_size
         )
         return gradient_steps * per_step

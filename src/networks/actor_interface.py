@@ -1,4 +1,4 @@
-"""Abstract contracts for contineous actor implementations."""
+"""Abstract contracts for continuous actor implementations."""
 
 from abc import ABC, abstractmethod
 

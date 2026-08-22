@@ -17,9 +17,13 @@ from stable_baselines3.common.monitor import Monitor
 from baselines.sb3.sac_config import sb3_kwargs
 from src.envs.factory import make_env
 from src.utils.checkpoints import milestone_checkpoint_path, should_replace_best
-from src.utils.config import TrainingConfig, load_training_config, run_subdirectory_name
-from src.utils.metrics import MetricsWriter, run_already_completed
+from src.utils.log_metrics import MetricsWriter, run_already_completed
 from src.utils.run_lock import RunAlreadyInProgress, run_lock
+from src.utils.training_config import (
+    TrainingConfig,
+    load_training_config,
+    run_subdirectory_name,
+)
 
 
 class EvalLoggingCallback(BaseCallback):
@@ -152,6 +156,7 @@ def train(config: TrainingConfig) -> None:
 
 
 def main() -> None:
+    """Parse command-line options and train the SB3 SAC baseline."""
     parser = argparse.ArgumentParser(description="Train SB3 SAC baseline")
     parser.add_argument("--config", type=Path, required=True)
     parser.add_argument(

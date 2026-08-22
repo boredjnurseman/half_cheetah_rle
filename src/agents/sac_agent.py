@@ -11,7 +11,7 @@ from torch import optim
 from src.agents.update_result import SACUpdateResult
 from src.networks.common import QNetwork, polyak_update
 from src.networks.sac import (
-    ActorNetwork,
+    SACActorNetwork,
     compute_actor_loss,
     compute_critic_loss,
     compute_td_target,
@@ -69,7 +69,7 @@ class SACAgent(ISoftAgent):
 
         # self.actor (π_w): the trained policy. self.q1, self.q2 (θ_1, θ_2):
         # the twin online critics.
-        self.actor = ActorNetwork(
+        self.actor = SACActorNetwork(
             obs_dim, action_dim, hidden_dims, activation=activation
         ).to(self.device)
         self.q1 = QNetwork(obs_dim, action_dim, hidden_dims, activation).to(self.device)

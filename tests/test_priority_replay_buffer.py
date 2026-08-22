@@ -1,10 +1,10 @@
-"""Tests for prioritized replay-buffer behaviour."""
+"""Tests for prioritised replay-buffer behaviour."""
 
 import numpy as np
 import pytest
 import torch
 
-from src.utils.prioritised_replay_buffer import PrioritisedReplayBuffer
+from src.utils.replay_buffer.prioritised import PrioritisedReplayBuffer
 
 
 class DummyEnv:
@@ -17,29 +17,34 @@ def buffer():
     return PrioritisedReplayBuffer(env, capacity=10)
 
 # input validation
-def test_prioritized_buffer_with_invalid_alpha_fails():
+def test_prioritised_buffer_with_invalid_alpha_fails():
+    """Verify that alpha outside [0, 1] raises ValueError."""
     env = DummyEnv()
-    
+
     with pytest.raises(ValueError):
         PrioritisedReplayBuffer(env, capacity=10, alpha=2)
 
-def test_prioritized_buffer_with_invalid_beta_fails():
+def test_prioritised_buffer_with_invalid_beta_fails():
+    """Verify that beta outside [0, 1] raises ValueError."""
     env = DummyEnv()
-    
+
     with pytest.raises(ValueError):
         PrioritisedReplayBuffer(env, capacity=10, beta=-2)
-        
-def test_prioritized_buffer_with_invalid_epsilon_fails():
+
+def test_prioritised_buffer_with_invalid_epsilon_fails():
+    """Verify that a non-positive epsilon raises ValueError."""
     env = DummyEnv()
 
     with pytest.raises(ValueError):
         PrioritisedReplayBuffer(env, capacity=10, epsilon=-1)
 
 # happy path
-def test_prioritized_buffer_initialisation(buffer):
+def test_prioritised_buffer_initialisation(buffer):
+    """Verify that a freshly constructed buffer is empty."""
     assert len(buffer) == 0
 
-def test_prioritized_buffer_add_and_sample(buffer):
+def test_prioritised_buffer_add_and_sample(buffer):
+    """Verify that one stored transition round-trips through select_batch unchanged, with unit importance weight."""
     obs = np.array([1.0, 2.0])
     action = np.array([0.5])
     reward = 3.0
@@ -59,7 +64,8 @@ def test_prioritized_buffer_add_and_sample(buffer):
     assert sample.batch.reward[0].item() == reward
     assert sample.batch.terminated[0].item() == 0
 
-def test_prioritized_buffer_update_priorities(buffer):
+def test_prioritised_buffer_update_priorities(buffer):
+    """Verify that update_priorities overwrites stored TD-error priorities with fresh absolute values."""
     buffer.add_sample(np.array([1.0, 2.0]), np.array([0.1]), 0.5, np.array([2.0, 3.0]), False, 5.0)
     assert len(buffer) == 1.0
     assert buffer._errors[0] == 5.0

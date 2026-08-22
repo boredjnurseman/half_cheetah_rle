@@ -115,7 +115,6 @@ def run_paired_comparison(
         missing_seeds = []
 
         for seed in seeds:
-            # Construct run paths for both Custom and SB3 arms matching naming convention
             custom_csv = custom_root / f"{custom_run_name_prefix}_{seed}" / "metrics" / "training.csv"
             sb3_csv = sb3_root / f"{sb3_run_name_prefix}_{seed}" / "metrics" / "training.csv"
 
@@ -168,8 +167,7 @@ def run_paired_comparison(
 # Each SB3 baseline script tags its own runs distinctly (see
 # `baselines/sb3/sac_train.py`/`td3_train.py`'s `algorithm` override), so the
 # SB3-side prefix cannot be derived from `--algorithm` by a fixed rule —
-# it must be looked up per algorithm. DDPG's SB3 baseline does not exist
-# yet, so it is intentionally absent here rather than guessed.
+# it must be looked up per algorithm.
 _KNOWN_RUN_NAME_PREFIXES: dict[str, tuple[str, str]] = {
     "SAC": ("sac_uniform_relu", "sb3-sac_uniform_relu"),
     "TD3": ("td3_uniform_relu", "sb3-td3_uniform_relu"),
@@ -177,6 +175,7 @@ _KNOWN_RUN_NAME_PREFIXES: dict[str, tuple[str, str]] = {
 
 
 def main() -> None:
+    """Parse command-line options and run the paired-difference comparison."""
     parser = argparse.ArgumentParser(
         description="Compute 10-seed paired differences between Custom RL Agent and SB3 Baseline"
     )
@@ -206,8 +205,7 @@ def main() -> None:
         help=(
             "Algorithm label. SAC/TD3 derive both run-directory prefixes "
             "automatically; pass 'custom' with --custom-prefix/--sb3-prefix "
-            "set explicitly for anything else (e.g. DDPG, once its SB3 "
-            "baseline exists)."
+            "set explicitly for anything else."
         ),
     )
     parser.add_argument(
@@ -243,7 +241,6 @@ def main() -> None:
 
     print("\n" + markdown_table + "\n")
 
-    # Export CSV and Markdown files
     args.out_dir.mkdir(parents=True, exist_ok=True)
     csv_out = args.out_dir / f"{args.algorithm.lower()}_vs_sb3_paired_differences.csv"
     md_out = args.out_dir / f"{args.algorithm.lower()}_vs_sb3_paired_differences.md"

@@ -7,7 +7,7 @@ from typing import NamedTuple
 import numpy as np
 import torch
 
-# Each value identifies one complete experiment run. SAC and DDPG should use
+# Each value identifies one complete experiment run. SAC and TD3 should use
 # the same run seeds so their results can be compared under matched randomness.
 EXPERIMENT_SEEDS: tuple[int, ...] = (
     500324,

@@ -6,9 +6,9 @@ import numpy as np
 import torch
 from numpy.typing import ArrayLike
 
-from .batch import Batch
-from .replay_sample import ReplaySample
-from .seeding import DEFAULT_SEEDS
+from ..batch import Batch
+from ..seeding import DEFAULT_SEEDS
+from .sample import ReplaySample
 
 
 class ReplayBufferBase(ABC):

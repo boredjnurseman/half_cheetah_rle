@@ -5,7 +5,6 @@ import pytest
 from src.utils.compute_cost import (
     actor_flops,
     critic_flops,
-    ddpg_flops_per_gradient_step,
     sac_flops_per_gradient_step,
     td3_flops_per_actor_step,
     td3_flops_per_critic_step,
@@ -24,6 +23,7 @@ def test_critic_flops_matches_hand_computed_example():
 
 
 def test_critic_flops_scales_linearly_with_batch_size():
+    """FLOPs are counted per example, so batch size must scale both passes linearly."""
     forward_1, backward_1 = critic_flops(obs_dim=2, action_dim=1, hidden_dims=[4], batch_size=1)
     forward_8, backward_8 = critic_flops(obs_dim=2, action_dim=1, hidden_dims=[4], batch_size=8)
     assert forward_8 == 8 * forward_1
@@ -43,6 +43,7 @@ def test_actor_flops_soft_output_is_double_deterministic_output():
 
 
 def test_training_flops_zero_before_warmup():
+    """No gradient steps have run yet at or before `warmup_steps`, so FLOPs are zero."""
     assert (
         training_flops(
             "sac", obs_dim=17, action_dim=6, hidden_dims=[256, 256],
@@ -59,17 +60,14 @@ def test_training_flops_zero_before_warmup():
     )
 
 
-def test_training_flops_scales_linearly_post_warmup_for_sac_and_ddpg():
+def test_training_flops_scales_linearly_post_warmup_for_sac():
+    """SAC runs one gradient step per post-warmup env step, so FLOPs grow linearly with step."""
     kwargs = dict(obs_dim=17, action_dim=6, hidden_dims=[256, 256], batch_size=256, warmup_steps=1_000)
-    for algorithm, per_step_fn in (
-        ("sac", sac_flops_per_gradient_step),
-        ("ddpg", ddpg_flops_per_gradient_step),
-    ):
-        per_step = per_step_fn(17, 6, [256, 256], 256)
-        flops_at_2000 = training_flops(algorithm, step=2_000, **kwargs)
-        flops_at_3000 = training_flops(algorithm, step=3_000, **kwargs)
-        assert flops_at_2000 == 1_000 * per_step
-        assert flops_at_3000 - flops_at_2000 == 1_000 * per_step
+    per_step = sac_flops_per_gradient_step(17, 6, [256, 256], 256)
+    flops_at_2000 = training_flops("sac", step=2_000, **kwargs)
+    flops_at_3000 = training_flops("sac", step=3_000, **kwargs)
+    assert flops_at_2000 == 1_000 * per_step
+    assert flops_at_3000 - flops_at_2000 == 1_000 * per_step
 
 
 def test_training_flops_td3_amortises_delayed_actor_updates():
@@ -85,6 +83,7 @@ def test_training_flops_td3_amortises_delayed_actor_updates():
 
 
 def test_training_flops_is_case_insensitive_and_validates_algorithm():
+    """Algorithm names are matched case-insensitively and rejected outside {sac, td3}."""
     common = dict(
         obs_dim=17, action_dim=6, hidden_dims=[256, 256],
         batch_size=256, warmup_steps=0, step=10,
@@ -96,6 +95,7 @@ def test_training_flops_is_case_insensitive_and_validates_algorithm():
 
 
 def test_training_flops_rejects_non_positive_policy_delay():
+    """A non-positive `policy_delay` is nonsensical for TD3's actor-update schedule."""
     with pytest.raises(ValueError, match="policy_delay must be positive"):
         training_flops(
             "td3", obs_dim=17, action_dim=6, hidden_dims=[256, 256],

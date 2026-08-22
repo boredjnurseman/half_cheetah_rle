@@ -3,9 +3,9 @@
 import numpy as np
 import torch
 
-from .replay_buffer_base import ReplayBufferBase
-from .replay_buffer_interface import IPriorityReplayBuffer
-from .replay_sample import ReplaySample
+from .base import ReplayBufferBase
+from .interface import IPriorityReplayBuffer
+from .sample import ReplaySample
 
 
 class PrioritisedReplayBuffer(ReplayBufferBase, IPriorityReplayBuffer):
@@ -51,10 +51,11 @@ class PrioritisedReplayBuffer(ReplayBufferBase, IPriorityReplayBuffer):
         return float(self._errors[: self._buffer_size].max())
 
     def _prev_top(self) -> int:
-        """Returns the previous write pointer."""
+        """Return the previous write pointer.
 
-        # Move backwards with modulo operator to obtain the previous write pointer.
-        # Used to perform additional inserts following a preemptive increment.
+        Move backwards with modulo to undo a preemptive increment, so
+        callers can insert at the slot that was just claimed.
+        """
         return (self._pointer_top - 1) % self._capacity
 
     def _get_transition_probabilities(self) -> np.ndarray:
@@ -122,7 +123,6 @@ class PrioritisedReplayBuffer(ReplayBufferBase, IPriorityReplayBuffer):
         TD error is used to represent the priority of a transition.
         Error is converted to relative probability prob(i) = error(i)/sum(errors)
         such that transitions with higher error are more likely to be sampled.
-
         """
         sample = super().select_batch(batch_size)
 
@@ -154,7 +154,6 @@ class PrioritisedReplayBuffer(ReplayBufferBase, IPriorityReplayBuffer):
                 identifying which stored transitions to refresh.
             errors: Fresh per-transition TD errors for those same
                 transitions, in the same order as `indices`.
-
         """
         # Detach the tensor from the autograd graph
         fresh_errors = errors.detach().cpu().numpy()

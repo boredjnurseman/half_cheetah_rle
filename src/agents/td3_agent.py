@@ -16,7 +16,7 @@ from numpy.typing import ArrayLike
 from torch import optim
 
 from src.networks.common import QNetwork, polyak_update
-from src.networks.ddpg import DDActorNetwork
+from src.networks.td3 import TD3ActorNetwork
 from src.utils.batch import Batch
 
 from .agent_interface import IDDAgent
@@ -28,7 +28,7 @@ _LOSS: set[str] = {
 }
 
 def compute_actor_loss(
-    actor: DDActorNetwork,
+    actor: TD3ActorNetwork,
     q1: QNetwork,
     batch: Batch,
 ) -> torch.Tensor:
@@ -108,7 +108,7 @@ def compute_critic_loss(
     return q1_loss, q2_loss, priority_errors
 
 def compute_td_target(
-    target_actor: DDActorNetwork,
+    target_actor: TD3ActorNetwork,
     target_q1: QNetwork,
     target_q2: QNetwork,
     batch: Batch,
@@ -153,7 +153,7 @@ def compute_td_target(
     return batch.reward + gamma * (1.0 - batch.terminated.float()) * target_q
 
 def sample_action(
-    actor_network: DDActorNetwork,
+    actor_network: TD3ActorNetwork,
     obs_tensor: torch.Tensor,
     act_noise: float,
     noise_rng: torch.Generator,
@@ -254,7 +254,7 @@ class TD3Agent(IDDAgent):
         self.critic_loss = critic_loss
 
         # self.actor (μ_w): online deterministic policy in normalised actions.
-        self.actor = DDActorNetwork(obs_dim, action_dim, hidden_dims, activation=activation).to(self.device)
+        self.actor = TD3ActorNetwork(obs_dim, action_dim, hidden_dims, activation=activation).to(self.device)
         self.target_actor = deepcopy(self.actor).requires_grad_(False)
         self.actor_optimiser = optim.Adam(self.actor.parameters(), lr=actor_lr)
 

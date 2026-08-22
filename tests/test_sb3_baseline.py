@@ -12,7 +12,7 @@ from baselines.sb3.compare_baselines import (
     run_paired_comparison,
 )
 from baselines.sb3.sac_config import sb3_kwargs
-from src.utils.config import load_training_config
+from src.utils.training_config import load_training_config
 
 
 def test_sb3_kwargs_translation():

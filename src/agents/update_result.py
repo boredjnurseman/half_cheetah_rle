@@ -21,10 +21,6 @@ class SACUpdateResult(UpdateResult):
     alpha: float
 
 @dataclass
-class DDPGUpdateResult(UpdateResult):
-    """DDPG based diagnostics."""
-
-@dataclass
 class CriticUpdateResult:
     """Common scalar diagnostics returned after one critic gradient update."""
     q1_loss: float

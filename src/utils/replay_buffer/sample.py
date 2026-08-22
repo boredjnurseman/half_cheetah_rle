@@ -5,7 +5,7 @@ from typing import NamedTuple
 import numpy as np
 import torch
 
-from .batch import Batch
+from ..batch import Batch
 
 
 class ReplaySample(NamedTuple):

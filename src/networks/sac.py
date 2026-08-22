@@ -11,7 +11,7 @@ from .actor_interface import ISoftActor
 from .common import QNetwork, get_activation_builder
 
 
-class ActorNetwork(nn.Module, ISoftActor):
+class SACActorNetwork(nn.Module, ISoftActor):
     """Gaussian policy whose samples are squashed into ``[-1, 1]``."""
 
     def __init__(
@@ -74,7 +74,7 @@ def sample_action(
 ) -> tuple[torch.Tensor, torch.Tensor]:
     """Return A_w^env(s,Ξ) = tanh(μ + σ·Ξ), Ξ~N(0,I), and its corrected log π.
 
-    mu (μ_w(s)), log_std (log σ_w(s)): from `ActorNetwork.forward`.
+    mu (μ_w(s)), log_std (log σ_w(s)): from `SACActorNetwork.forward`.
     deterministic=True sets Ξ=0 (evaluation; see `SACAgent.select_action`).
     """
     if deterministic:
@@ -92,7 +92,7 @@ def sample_action(
 
 
 def compute_td_target(
-    actor: ActorNetwork,
+    actor: SACActorNetwork,
     target_q1: QNetwork,
     target_q2: QNetwork,
     batch: Batch,
@@ -141,7 +141,7 @@ def compute_critic_loss(
     q2_loss = (sample_weights * q2_residual.square()).mean()
 
     # Per-transition priority: average of both critics' error magnitude.
-    # Detached since this is not a part of the backward pass
+    # Detached since this is not a part of the backward pass.
     priority_errors = 0.5 * (
         q1_residual.detach().abs() + q2_residual.detach().abs()
     )
@@ -150,7 +150,7 @@ def compute_critic_loss(
 
 
 def compute_actor_loss(
-    actor: ActorNetwork,
+    actor: SACActorNetwork,
     q1: QNetwork,
     q2: QNetwork,
     obs: torch.Tensor,

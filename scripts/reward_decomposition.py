@@ -27,8 +27,8 @@ import torch
 
 from src.envs.factory import make_env
 from src.envs.wrappers import RewardDecompositionWrapper
-from src.utils.actions import scale_action
 from src.utils.checkpoints import load_policy_checkpoint
+from src.utils.normalised_actions import scale_action
 
 RUN_NAME_PATTERN = re.compile(
     r"^(?P<algorithm>sac|td3)_"

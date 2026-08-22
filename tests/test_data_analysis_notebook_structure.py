@@ -5,7 +5,7 @@ from pathlib import Path
 
 NOTEBOOK = (
     Path(__file__).resolve().parents[1]
-    / "notebooks"
+    / "data_analysis"
     / "RLE_GA2_statistical_analysis.ipynb"
 )
 

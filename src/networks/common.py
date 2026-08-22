@@ -26,18 +26,15 @@ def get_activation_builder(name: str) -> Callable[[], nn.Module]:
     Raises:
         ValueError: If the activation name is not registered.
     """
-    # Convert the supplied name to lower case so values such as "ReLU" and
-    # "relu" resolve to the same activation function.
     key = name.lower()
 
-    # Reject unknown names early so configuration mistakes produce a clear
-    # error instead of failing later during network construction.
+    # Reject unknown names early
     if key not in _ACTIVATIONS:
         options = ", ".join(_ACTIVATIONS)
         raise ValueError(f"Invalid activation '{name}'. Options: {options}")
 
-    # Return the uninstantiated activation class. The caller can then create a
-    # fresh activation instance for every hidden layer.
+    # Return the uninstantiated activation class.
+    # Allows creation of a fresh activation instance for every hidden layer.
     return _ACTIVATIONS[key]
 
 def polyak_update(target_net: nn.Module, online_net: nn.Module, tau: float) -> None:
@@ -91,7 +88,6 @@ class QNetwork(nn.Module):
         """Build the critic MLP after validating all feature dimensions."""
         super().__init__()
 
-        # Validate the architecture before constructing any PyTorch layers.
         if obs_dim <= 0:
             raise ValueError("obs_dim must be positive.")
         if action_dim <= 0:
@@ -107,7 +103,6 @@ class QNetwork(nn.Module):
         self.hidden_dims = tuple(hidden_dims)
         self.activation_name = activation.lower()
 
-        # Fetch the selected activation class, such as nn.ReLU or nn.GELU.
         activation_builder = get_activation_builder(self.activation_name)
 
         # A critic evaluates Q(s, a), so its input contains both the flattened

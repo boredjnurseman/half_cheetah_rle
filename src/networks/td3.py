@@ -1,4 +1,4 @@
-"""Deep Deterministic Policy Gradient actor network."""
+"""TD3 deterministic actor network."""
 
 from itertools import pairwise
 
@@ -9,8 +9,8 @@ from .actor_interface import IDetermActor
 from .common import get_activation_builder
 
 
-class DDActorNetwork(nn.Module, IDetermActor):
-    """Deep Deterministic policy estimating mu(s) to maximise Q for contineous-control agents."""
+class TD3ActorNetwork(nn.Module, IDetermActor):
+    """Deterministic policy μ(s) estimating the action that maximises Q, for continuous-control agents."""
     
     def __init__(
         self, 
@@ -44,8 +44,8 @@ class DDActorNetwork(nn.Module, IDetermActor):
             layers.extend((nn.Linear(input_width, output_width), activation_builder()))
         
         # always use tanh to reduce final output per action dimension to [-1, 1]
-        # this can typically be scaled appropriatly to the bounds for the
-        # respective contineous action space.
+        # this can typically be scaled appropriately to the bounds for the
+        # respective continuous action space.
         layers.append(nn.Linear(dimensions[-1], action_dim))
         layers.append(nn.Tanh())
         
