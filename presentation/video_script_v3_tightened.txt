@@ -1,0 +1,69 @@
+HalfCheetah-v5 video script — v3, tightened for 4:00 (500 words, ~3:41 at rehearsed pace, Astha moderating)
+
+[SLIDES 1–2: TITLE AND STUDY AIM]
+
+ASTHA: (S1) Today we're breaking down our HalfCheetah-v5 project—a continuous-control task where a simulated robot has to learn a fast, coordinated, energy-efficient gait. (S2) We compared two algorithms: Soft-Actor Policy (SAC) and Twin Delayed Deep Deterministic Policy Gradient (TD3).
+
+[SLIDES 3–4: WHY DEEP RL AND THE ENVIRONMENT]
+
+ASTHA: (S3) Why does this task even need deep reinforcement learning?
+
+JB: Because the state and action space is continuous and high-dimensional—far too large for a lookup table. Neural networks approximate the policy and value functions instead, (S4) whilst the robot coordinates six torque-controlled joints.
+
+[SLIDES 5–6: ACTOR–CRITIC AND FAIR COMPARISON]
+
+ASTHA: How did you keep the comparison between two different algorithms fair?
+
+JB: (S5) We built both from scratch. They share the same twin-critic design and a swappable replay buffer, but the actor, update rule, and exploration differ by algorithm.
+
+(S6) SAC learns a stochastic policy with target critics only. TD3 is deterministic, with a target actor as well, plus target-policy smoothing. We evaluate both deterministically, so the comparison isn't muddied by exploration noise at test time.
+
+[SLIDE 7-8: EXPERIMENTAL AND STATISTICAL DESIGN]
+
+ASTHA: (S7) What did the full experiment involve?
+
+CHAUNCEY: A full factorial sweep: each algorithm, replay strategy, and activation function, repeated across many seeds. (S8) Continuous outcomes went through mixed-effects models; time to a usefulness threshold went through Cox models. We prespecified just two interactions—algorithm by replay, and smoothness by boundedness—since our seed budget couldn't support more.
+
+[SLIDE 9: SB3 VALIDATION]
+
+ASTHA: How did you know the custom implementations actually worked, before trusting all those runs?
+
+CHAUNCEY: We checked both against matched Stable-Baselines3 references. Neither showed significant underperformance—a sanity check, not proof of parity or superiority.
+
+[SLIDES 10–12: FINAL PERFORMANCE AND LEARNING CURVES]
+
+ASTHA: (S10) Let's walk through the results, starting with final performance.
+
+ULTAN: SAC and the smooth activations—SiLU and Tanh—pulled significantly ahead, even after adjusting for the rest of the design. (S11) Replay and boundedness showed no effect here.
+
+(S12) Some of SAC's edge may simply be exploration—its policy keeps adapting throughout training, while TD3's noise stays fixed.
+
+[SLIDES 13–16: SAMPLE EFFICIENCY AND DESIGN FACTORS]
+
+ASTHA: (S13) What changed when you looked at sample efficiency instead of just the final number?
+
+ULTAN: SAC and smooth activations also reached useful performance earlier, not just higher.
+
+(S14) We expected prioritised replay to help here, by targeting the hardest transitions first—but the Cox model found no detectable effect at all, in either direction. (S15) Possibly because high-error transitions aren't always the most useful ones for a continuous-control actor.
+
+(S16) Boundedness helped sample efficiency too, and robustness, as we'll see next—just not final return.
+
+[SLIDES 17–18: HEADWIND ROBUSTNESS]
+
+ASTHA: (S17) So the agents were also evaluated on a wind stress test. How did they cope?
+
+ISRAEL: Return fell steadily as the wind grew stronger. SAC held onto more return overall, and smooth, bounded activations were more robust too—likely because bounding activation size limits how extreme the network's response gets on unfamiliar, windy observations.
+
+At the strongest wind level, though, every configuration collapsed into negative return. (S18) That looks like a shared physical limit, not a difference in algorithm robustness.
+
+[SLIDE 19: COMPUTATIONAL COST]
+
+ASTHA: SAC wins on outcomes—what does that cost, computationally?
+
+ISRAEL: TD3 needs meaningfully fewer estimated floating-point operations for the same training budget. A compute-matched budget might narrow SAC's advantage, but we haven't tested that, so we won't claim it.
+
+[SLIDE 20: CONCLUSION]
+
+CHAUNCEY: So overall: SAC leads on return, sample efficiency and robustness in this study; TD3 wins on compute.
+
+ULTAN: The right choice depends on what you're optimising for—stronger outcomes, or a lighter compute budget.
